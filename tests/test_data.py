@@ -48,3 +48,24 @@ class Conservation(unittest.TestCase):
             self.assertEqual(len(f["prediction"]), 7)
             for lo, point, hi in f["prediction"]:
                 self.assertTrue(0 <= lo <= point <= hi)
+
+    def test_archive_and_carry_over(self):
+        last, = self.query("SELECT max(day)::DATE FROM '@/anomalies.parquet'")
+        expected = self.query(f"""SELECT sum(n),sum(secs),sum(flagged)
+          FROM '@/timeline.parquet' WHERE bucket::DATE <= DATE '{last}'""")
+        for r in range(5, 9):
+            actual = self.query(f"SELECT sum(n),sum(secs),sum(flagged) FROM '@/archive{r}.parquet'")
+            self.assertEqual(expected, actual)
+        # Independently clip all original mapped intervals to an hour with carry-over.
+        self.assertEqual(self.query("""
+          WITH peak AS (
+            SELECT bucket,n,secs FROM '@/timeline.parquet'
+            WHERE hour(bucket)=0 ORDER BY secs DESC LIMIT 1
+          )
+          SELECT countif(t0>=bucket)=n,
+                 sum(date_diff('second', greatest(t0,bucket),
+                    least(t1,bucket+INTERVAL 1 HOUR)))=secs
+          FROM '@/events_*.parquet', peak
+          WHERE t0 < bucket+INTERVAL 1 HOUR AND t1>bucket
+          GROUP BY n,secs
+        """), (True, True))

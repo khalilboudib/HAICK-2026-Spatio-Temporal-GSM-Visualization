@@ -69,6 +69,9 @@ def cell_bytes(start, end, res, bounds):
     if start <= date.fromisoformat(min(f["first_day"] for f in manifest())) and end >= query(
             "SELECT max(bucket)::DATE FROM '@/timeline.parquet'")[0][0]:
         source = f"FROM '@/total{res}.parquet'"
+    elif (start <= date.fromisoformat(min(f["first_day"] for f in manifest()))
+          and end == date.fromisoformat(max(f["last_day"] for f in manifest()))):
+        source = f"FROM '@/archive{res}.parquet'"
     else:
         source = f"""SELECT cell,sum(n) AS n,sum(secs) AS secs,sum(flagged) AS flagged,
                   count(DISTINCT day) AS days FROM '@/daily{res}_*.parquet'
