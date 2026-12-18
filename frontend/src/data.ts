@@ -49,15 +49,27 @@ export type Model = {
   mae: number
   ols: number
   naive: number
+  trees: number
+  surge: boolean[]
+  reference: number[]
+}
+export type Region = Model & {
+  hours: Model
+  minutes: Model
+  starts: number
+  flags: number
 }
 export type Prediction = {
+  supportDays: number
   dates: string[]
-  fleet: Model
-  cells: Record<string, Model>
+  fleet: Region
+  cells: Record<string, Region>
 }
 export const metrics = ["", "Event starts", "Logged hours", "GPS flags"]
 export const format = (v: number) =>
   v.toLocaleString("en-US", { maximumFractionDigits: 1 })
+export const forecastNumber = (v: number) =>
+  v.toLocaleString("en-US", { maximumFractionDigits: 2 })
 export const compact = (v: number) =>
   v.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 })
 export const value = (v: number, m: Metric) => (m === 2 ? v / 3600 : v)

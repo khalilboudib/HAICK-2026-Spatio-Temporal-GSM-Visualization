@@ -41,6 +41,17 @@ flags, = row("SELECT sum(flagged) FROM 'total5.parquet'")
 sizes = ", ".join(f"R{i} ({row(f"SELECT count(*) FROM 'total{i}.parquet'")[0]:,})" for i in range(5, 9))
 best = max(range(7), key=lambda i: fleet["prediction"][i][1])
 low, point, high = fleet["prediction"][best]
+cells = forecast["cells"]
+support = sum(r["starts"] for r in cells.values()) / fleet["starts"]
+validation = []
+for target, unit in [("starts", "Starts"), ("hours", "Event-hours"), ("minutes", "Median minutes")]:
+    result = fleet if target == "starts" else fleet[target]
+    zone_models = [r if target == "starts" else r[target] for r in cells.values()]
+    flags = sum(sum(m["surge"]) for m in zone_models)
+    trees = sum(m["method"] == "Extra Trees" for m in zone_models)
+    validation.append(f"| {unit} | {result['ols']:,.3f} | {result['naive']:,.3f} | "
+                      f"{result['trees']:,.3f} | {result['method']} | {trees} | {flags} |")
+validation = "\n".join(validation)
 print(f"""# Signal Atlas · HAICK 2026
 
 ## What the logs support
@@ -89,9 +100,19 @@ Each resolution indexes the anchor independently. Occupied cell counts are {size
 
 Isolation Forest uses log starts, log event-seconds, GPS flag share and weekday across reporting days, with 200 trees, seed 2026 and 3% contamination. It flagged {row("SELECT countif(anomaly) FROM 'anomalies.parquet'")[0]} days. The largest anomaly score ({score:.3f}) belongs to {odd}, with {volume:,} mapped starts. Investigate reporting completeness before interpreting low volume. This retrospective ranking carries no incident labels.
 
-Use the final 84 consecutive reporting days for the fleet and the {len(forecast['cells'])} most active R5 cells in that window. In each of four successive seven-day validation windows, compare weekday-indicator ordinary least squares fitted to the preceding 56 days against repeating the previous week. Fleet mean absolute errors were **{fleet['ols']:,.2f}** and **{fleet['naive']:,.2f}** starts per day respectively. The lower-error method wins independently per series. Hotspot selection uses the full window, so cell scores are descriptive for the chosen cohort.
+We forecast three targets independently for the whole mapped fleet and {len(cells)} R5 zones. Each eligible zone has starts and completed events on every one of the final {forecast['supportDays']} reporting days. Together they represent {support:.1%} of mapped starts in that window. This selection favours heavily travelled or frequently reporting zones. A blank area in the forecast map has insufficient evidence for this model.
 
-The fleet model ({fleet['method']}) projects a peak of {point:,} starts on {forecast['dates'][-7+best]} with an empirical band of {low:,} to {high:,}. The half-width is the upper empirical 80th percentile of absolute validation errors, clipped at zero on the lower side. Selection and band estimation reuse validation data. There is no independent test period or guarantee of future coverage. Changes in reporting or fleet schedules can invalidate the projection.
+Starts count on the start date. Event-hours include only overlap with the calendar day. Median minutes measure the length of low-signal intervals completed that day, so unfinished events cannot contribute a future duration. These records do not establish the duration of a network outage.
+
+For each of four rolling weekly validation windows, fit a weekday regression to the preceding 56 days, repeat the previous week and fit an Extra Trees regressor with 48 trees, minimum leaf size two and seed 2026. Trees use weekday, lags of one through four weeks and their mean, with an expanding training window after the first four weeks. Every lag is available before each forecast week. The method with the lowest mean absolute error wins independently for each zone and target.
+
+| Target | Fleet OLS MAE | Fleet seasonal MAE | Fleet trees MAE | Fleet choice | Zones choosing trees | Zone-days flagged |
+|---|---:|---:|---:|---|---:|---:|
+{validation}
+
+For {forecast['dates'][-7]} through {forecast['dates'][-1]}, a review flag means the unrounded point forecast is at least 25% above the median of the previous eight matching weekdays and exceeds that median by more than the selected model's validation error. This is a screening threshold chosen for the dashboard. No verified outage labels are available to measure alert precision. Check reporting continuity, GPS flags and historical intervals before scheduling a repeat drive.
+
+The fleet starts model ({fleet['method']}) projects a peak of {point:,.0f} starts on {forecast['dates'][-7+best]} with an empirical band of {low:,.0f} to {high:,.0f}. The half-width is the upper empirical 80th percentile of absolute validation errors. Lower bounds are clipped at zero. Selection and band estimation reuse validation data. There is no independent test period or guarantee of future coverage. Changes in reporting or fleet schedules can invalidate the projection.
 
 ## Reproduction
 

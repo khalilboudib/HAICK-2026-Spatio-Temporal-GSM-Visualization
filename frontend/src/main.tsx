@@ -20,7 +20,8 @@ import { cellToLatLng } from "h3-js"
 import "@fontsource-variable/inter/index.css"
 import "./style.css"
 import { Atlas } from "./Atlas"
-import { Patterns, Forecast, Timeline } from "./Charts"
+import { Forecast } from "./Forecast"
+import { Patterns, Timeline } from "./Charts"
 import {
   type Info as Overview,
   type Metric,
@@ -332,10 +333,10 @@ function Dashboard({ info }: { info: Overview }) {
   const [res, level] = useState(5)
   const last = info.days.at(-1)![0]
   const [range, span] = useState<Span>([shift(last, -29), last])
-  const [selected, pick] = useState<Cell>(),
+  const [selectedId, pick] = useState<string>(),
     [segment, set] = useState<Segment>()
   const select = useCallback((c?: Cell) => {
-    pick(c)
+    pick(c?.[0])
     set(undefined)
   }, [])
   const params = new URLSearchParams({
@@ -353,6 +354,7 @@ function Dashboard({ info }: { info: Overview }) {
       [],
     [data, metric],
   )
+  const selected = cells.find((c) => c[0] === selectedId)
   const change = (s: Span) => {
     span(s)
     select()
@@ -448,7 +450,15 @@ function Dashboard({ info }: { info: Overview }) {
       ) : tab === 1 ? (
         <Patterns {...linked} />
       ) : (
-        <Forecast />
+        <Forecast
+          inspect={(id, window, m) => {
+            change(window)
+            metricSet(m)
+            level(5)
+            pick(id)
+            view(0)
+          }}
+        />
       )}
       {tab !== 2 && <Timeline {...linked} />}
     </main>

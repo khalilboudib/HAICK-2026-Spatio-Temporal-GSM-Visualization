@@ -42,12 +42,39 @@ class Conservation(unittest.TestCase):
 
     def test_forecasts(self):
         data = json.loads((DATA / "forecast.json").read_text())
-        self.assertEqual(len(data["cells"]), 10)
-        for f in [data["fleet"], *data["cells"].values()]:
-            self.assertEqual(f["mae"], min(f["ols"], f["naive"]))
-            self.assertEqual(len(f["prediction"]), 7)
-            for lo, point, hi in f["prediction"]:
-                self.assertTrue(0 <= lo <= point <= hi)
+        self.assertEqual(data["supportDays"], 84)
+        self.assertGreater(len(data["cells"]), 0)
+        self.assertLessEqual(sum(c["starts"] for c in data["cells"].values()), data["fleet"]["starts"])
+        for region in [data["fleet"], *data["cells"].values()]:
+            self.assertTrue(0 <= region["flags"] <= region["starts"])
+            for f in (region, region["hours"], region["minutes"]):
+                scores = {"Weekday OLS": f["ols"], "Seasonal naïve": f["naive"], "Extra Trees": f["trees"]}
+                self.assertEqual(f["mae"], min(scores.values()))
+                self.assertEqual(f["mae"], scores[f["method"]])
+                self.assertEqual(len(f["history"]), 21)
+                self.assertEqual(len(f["prediction"]), 7)
+                for (lo, point, hi), base, surge in zip(f["prediction"], f["reference"], f["surge"], strict=True):
+                    self.assertTrue(0 <= lo <= point <= hi)
+                    self.assertEqual(surge, point >= 1.25 * base and point - base > f["mae"])
+
+    def test_forecast_inputs(self):
+        data = json.loads((DATA / "forecast.json").read_text())
+        last = data["dates"][-8]
+        # Reconcile the latest history points directly to the interval and hour ledgers.
+        for key in [None, *list(data["cells"])[:2]]:
+            region = data["cells"][key] if key else data["fleet"]
+            condition = f"AND h5={h3.str_to_int(key)}" if key else ""
+            starts, hours = self.query(f"""
+                SELECT sum(n), sum(secs)/3600 FROM '@/hours_*.parquet'
+                WHERE bucket::DATE = DATE '{last}' {condition}
+            """)
+            minutes, = self.query(f"""
+                SELECT median(seconds)/60 FROM '@/events_*.parquet'
+                WHERE t1::DATE = DATE '{last}' {condition}
+            """)
+            self.assertEqual(starts, region["history"][-1])
+            self.assertAlmostEqual(hours, region["hours"]["history"][-1], delta=0.00051)
+            self.assertAlmostEqual(minutes, region["minutes"]["history"][-1], delta=0.00051)
 
     def test_archive_and_carry_over(self):
         last, = self.query("SELECT max(day)::DATE FROM '@/anomalies.parquet'")

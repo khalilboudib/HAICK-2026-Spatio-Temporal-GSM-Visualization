@@ -1,11 +1,11 @@
-"""Descriptive outliers plus a seven-day forecast of logged, mapped starts."""
+"""Descriptive outliers plus seven-day forecasts of low-signal telemetry."""
 import os
 import json
 
 import h3
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import IsolationForest
+from sklearn.ensemble import ExtraTreesRegressor, IsolationForest
 import statsmodels.api as sm
 
 from common import db, OUT, save
@@ -33,34 +33,66 @@ future = pd.date_range(dates[-1] + pd.Timedelta(days=1), periods=7)
 design = np.eye(7)[tail.append(future).day_of_week]
 
 
-def forecast(series):
+def forecast(series, decimals):
+    """Predict one week at a time. No feature uses a lag shorter than seven days."""
+    series = np.asarray(series, dtype=float)
+    horizon = np.arange(28, 91)
+    lags = series[horizon[:, None] - np.array([7, 14, 21, 28])]
+    features = np.column_stack((design[horizon], lags, lags.mean(axis=1)))
+
     def predict(i):
         fit = sm.OLS(series[i-56:i], design[i-56:i]).fit()
-        return fit.predict(design[i:i+7])
+        forest = ExtraTreesRegressor(n_estimators=48, min_samples_leaf=2, random_state=2026)
+        forest.fit(features[:i-28], series[28:i])
+        return np.array([fit.predict(design[i:i+7]), series[i-7:i],
+                         forest.predict(features[i-28:i-21])])
 
-    errors = series[56:] - np.concatenate([predict(i) for i in range(56, 84, 7)])
-    baseline = series[56:] - series[49:77]
-    use_ols = abs(errors).mean() <= abs(baseline).mean()
-    ols_mae = round(float(abs(errors).mean()), 2)
-    point = predict(84) if use_ols else series[-7:]
-    if not use_ols:
-        errors = baseline
-    radius = np.quantile(abs(errors), 0.8, method="higher")
-    return dict(method="Weekday OLS" if use_ols else "Seasonal naïve",
-                ols=ols_mae, mae=round(float(abs(errors).mean()), 2),
-                naive=round(float(abs(series[56:] - series[49:77]).mean()), 2),
-                history=series[-21:].tolist(),
-                prediction=[[round(max(0, p-radius)), round(p), round(p+radius)] for p in point])
+    errors = series[56:] - np.concatenate([predict(i) for i in range(56, 84, 7)], axis=1)
+    mae = abs(errors).mean(axis=1)
+    best = mae.argmin()
+    point = predict(84)[best]
+    radius = np.quantile(abs(errors[best]), 0.8, method="higher")
+    interval = np.column_stack([np.maximum(0, point-radius), point, point+radius])
+    reference = np.median(series[-56:].reshape(8, 7), axis=0)
+    # An operational review rule. The comparison is against the same weekday.
+    surge = (point >= 1.25 * reference) & (point-reference > mae[best])
+    return dict(method=["Weekday OLS", "Seasonal naïve", "Extra Trees"][best],
+                mae=round(float(mae[best]), 3), ols=round(float(mae[0]), 3),
+                naive=round(float(mae[1]), 3), trees=round(float(mae[2]), 3),
+                history=series[-21:].round(decimals).tolist(),
+                prediction=interval.round(decimals).tolist(),
+                reference=reference.round(3).tolist(), surge=surge.tolist())
 
 
-hot = db.sql(f"""
-    WITH recent AS (SELECT day,cell,sum(n)::INT AS n FROM 'daily5_*.parquet'
-       WHERE day BETWEEN DATE '{tail[0].date()}' AND DATE '{tail[-1].date()}'
-       GROUP BY day,cell)
-    FROM recent SEMI JOIN (SELECT cell FROM recent GROUP BY cell
-      ORDER BY sum(n) DESC,cell LIMIT 10) USING(cell) ORDER BY cell,day
+# Completion-day medians exclude still-open events at each validation origin.
+# Total event-hours, in contrast, come from actual hourly overlaps.
+window = f"BETWEEN DATE '{tail[0].date()}' AND DATE '{tail[-1].date()}'"
+recent = db.sql(f"""
+    WITH starts AS (
+      SELECT day,cell,sum(n)::INT AS n,sum(secs)/3600 AS hours,sum(flagged)::INT AS flags
+      FROM 'daily5_*.parquet' WHERE day {window} GROUP BY day,cell
+    ), completed AS (
+      SELECT t1::date AS day,h5 AS cell,median(seconds)/60 AS minutes
+      FROM 'events_*.parquet' WHERE t1::date {window} GROUP BY day,cell
+    )
+    SELECT * FROM starts JOIN completed USING(day,cell) WHERE n>0 ORDER BY cell,day
 """).df()
-by_cell = {h3.int_to_str(int(cell)): forecast(part.set_index("day").n.reindex(tail, fill_value=0).to_numpy())
-           for cell, part in hot.groupby("cell")}
+fleet = daily.loc[tail].copy()
+fleet["hours"] = fleet.secs / 3600
+fleet["minutes"] = db.sql(f"""
+    SELECT t1::date AS day,median(seconds)/60 AS minutes
+    FROM 'events_*.parquet' WHERE t1::date {window} GROUP BY day
+""").df().set_index("day").minutes
+fleet["flags"] = fleet.flagged
+
+
+def models(frame):
+    return dict(**forecast(frame.n, 0), hours=forecast(frame.hours, 3),
+                minutes=forecast(frame.minutes, 3), starts=int(frame.n.sum()),
+                flags=int(frame["flags"].sum()))
+
+
+by_cell = {h3.int_to_str(int(cell)): models(part)
+           for cell, part in recent.groupby("cell") if len(part) == len(tail)}
 save("forecast.json", dict(dates=tail[-21:].append(future).strftime("%Y-%m-%d").tolist(),
-                           fleet=forecast(daily.loc[tail].n.to_numpy()), cells=by_cell))
+                           supportDays=len(tail), fleet=models(fleet), cells=by_cell))

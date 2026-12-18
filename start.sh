@@ -7,6 +7,8 @@ if [[ ! -x .venv/bin/python || ! -x frontend/node_modules/.bin/vite ]]; then
 fi
 if [[ ! -f data/processed/forecast.json ]]; then
   .venv/bin/python pipeline/run_all.py
+elif [[ pipeline/03_ml_forecast_anomaly.py -nt data/processed/forecast.json ]]; then
+  .venv/bin/python pipeline/03_ml_forecast_anomaly.py
 fi
 if [[ ! -f frontend/dist/index.html ]] || [[ -n "$(find frontend/src frontend/index.html frontend/vite.config.ts frontend/geography.mjs frontend/package-lock.json -newer frontend/dist/index.html -print -quit)" ]]; then
   npm --prefix frontend run build

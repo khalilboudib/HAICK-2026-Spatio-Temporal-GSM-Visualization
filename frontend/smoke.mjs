@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { chromium } from "playwright-core"
 import assert from "node:assert/strict"
 const browser = await chromium.launch({
@@ -70,9 +71,42 @@ try {
   assert.match((await downloaded).suggestedFilename(), /gsm-h3-6/)
   await page.getByText("Patterns", { exact: true }).click()
   await shot("patterns")
+  await page.locator(".anomalies button").first().click()
+  await page.locator(".outlierKey").waitFor()
+  assert.equal(
+    await page.getByLabel("Start day").inputValue(),
+    await page.getByLabel("End day").inputValue(),
+  )
   await page.getByText("Forecast", { exact: true }).click()
   await page.getByLabel("Forecast region").selectOption({ index: 1 })
+  await page.getByRole("button", { name: "Median duration" }).click()
+  await page.locator(".forecastDays button").nth(5).click()
+  await page.locator(".watchRows button").first().click()
+  await page.locator(".review .warning").waitFor()
+  const week = page.waitForEvent("download")
+  await page.getByText("Export week").click()
+  assert.match((await week).suggestedFilename(), /forecast-minutes/)
+  const csv = await readFile(await (await week).path(), "utf8")
+  const rows = csv.trim().split("\n").slice(1)
+  assert.equal(
+    rows.length,
+    7 * (await page.locator(".watchRows button").count()),
+  )
+  assert.ok(rows.some((row) => row.includes(",true,")))
   await shot("forecast")
+  await page.locator(".fan").scrollIntoViewIfNeeded()
+  await shot("fan")
+  await page.getByText("Inspect 84-day history").click()
+  await page.locator(".interval").first().waitFor()
+  assert.equal(await page.getByLabel("H3 resolution").inputValue(), "5")
+  await page.getByText("Forecast", { exact: true }).click()
+  await page.getByRole("button", { name: "Event starts" }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await shot("mobile-forecast")
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  )
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByText("Explorer", { exact: true }).click()
   await shot("mobile")

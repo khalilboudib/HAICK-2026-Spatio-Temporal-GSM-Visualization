@@ -19,7 +19,7 @@ import {
 import {
   type Info,
   type Metric,
-  type Prediction,
+  type Model,
   type Span,
   type Hour,
   date,
@@ -27,11 +27,10 @@ import {
   within,
   label,
   format,
+  forecastNumber,
   compact,
   value,
   metrics,
-  useData,
-  nearest,
 } from "./data"
 echarts.use([
   BarChart,
@@ -63,7 +62,7 @@ const tooltip = {
   valueFormatter: (v: number) => (v == null ? "No report" : format(v)),
 }
 type Event = { dataIndex: number; value: number[]; end: number; start: number }
-function Chart({
+export function Chart({
   options,
   onClick,
   onZoom,
@@ -127,7 +126,12 @@ export function Timeline({ info, range, change, metric }: Linked) {
   }, [playing, range])
   const options = useMemo(() => {
     const vals = dates.map(({ day }) =>
-      day ? value(day[metric], metric) : null,
+      day
+        ? {
+            value: value(day[metric], metric),
+            itemStyle: day[4] ? { color: "#dc812b" } : undefined,
+          }
+        : null,
     )
     return {
       tooltip,
@@ -186,6 +190,9 @@ export function Timeline({ info, range, change, metric }: Linked) {
             {playing ? <Pause /> : <Play />}
           </button>
           <h2>Event timeline</h2>
+          {info.days.some((d) => d[4] && within(d[0], range)) && (
+            <span className="outlierKey">● Unusual day</span>
+          )}
           <span className="hint">Daily · {metrics[metric].toLowerCase()}</span>
         </div>
         <div className="flex items-center gap-4">
@@ -300,6 +307,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
   const offset = (date(first).getUTCDay() + 6) % 7
   const dayIndex = (d: string) => (+date(d) - +date(first)) / 86400000 + offset
   const week = (d: string) => Math.floor(dayIndex(d) / 7)
+  const ceiling = Math.max(...info.days.map((d) => value(d[metric], metric)))
   const days = info.days.map((d) => [
     week(d[0]),
     dayIndex(d[0]) % 7,
@@ -322,7 +330,12 @@ export function Patterns({ info, range, change, metric }: Linked) {
         </div>
       </header>
       <div className="paper calendar">
-        <h2>Reporting calendar</h2>
+        <div className="row">
+          <h2>Reporting calendar</h2>
+          <div className="ramp">
+            0 <i /> {format(ceiling)} {metrics[metric].toLowerCase()}
+          </div>
+        </div>
         <p>Choose a day to inspect it. Blank dates have no source file.</p>
         <Chart
           options={{
@@ -346,7 +359,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
             },
             visualMap: {
               min: 0,
-              max: Math.max(...info.days.map((d) => value(d[metric], metric))),
+              max: ceiling,
               dimension: 2,
               show: false,
               inRange: { color: ["#e4f7f4", "#58caba", "#00766e"] },
@@ -377,6 +390,11 @@ export function Patterns({ info, range, change, metric }: Linked) {
             Current vs previous period · {count(range)} vs {count(prior)}{" "}
             reporting days
           </p>
+          {count(range) !== count(prior) && (
+            <p className="gapNote">
+              Reporting days differ. Raw totals may reflect missing files.
+            </p>
+          )}
           <Chart
             options={{
               grid: { ...grid, top: 44 },
@@ -401,7 +419,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
               })),
             }}
           />
-          {count(range) > 0 && count(prior) > 0 && (
+          {count(range) > 0 && count(range) === count(prior) && (
             <Horizon delta={now.map((n, i) => n - before[i])} />
           )}
         </div>
@@ -431,11 +449,19 @@ export function Patterns({ info, range, change, metric }: Linked) {
   )
 }
 
-export function Forecast() {
-  const { data, error } = useData<Prediction>("/api/forecast")
-  const [id, set] = useState("")
-  if (!data) return <div className="page">{error || "Loading forecast…"}</div>
-  const model = id ? data.cells[id] : data.fleet
+export function ForecastDetail({
+  model,
+  dates,
+  title,
+  unit,
+  day,
+}: {
+  model: Model
+  dates: string[]
+  title: string
+  unit: string
+  day: number
+}) {
   const { history, prediction } = model
   const pad = Array(history.length).fill(null)
   const lines = [
@@ -443,31 +469,9 @@ export function Forecast() {
     ["Band", prediction.map((p) => p[2] - p[0])],
   ] as const
   return (
-    <div className="page forecast">
-      <header>
-        <div>
-          <h1>Seven-day outlook</h1>
-          <p>
-            Mapped event starts after{" "}
-            {label(data.dates[history.length - 1], true)} · fixed archive
-            forecast
-          </p>
-        </div>
-        <select
-          value={id}
-          aria-label="Forecast region"
-          onChange={(e) => set(e.target.value)}
-        >
-          <option value="">Entire fleet</option>
-          {Object.keys(data.cells).map((c) => (
-            <option key={c} value={c}>
-              Near {nearest(c)} · {c}
-            </option>
-          ))}
-        </select>
-      </header>
+    <>
       <div className="paper fan">
-        <h2>Daily event starts</h2>
+        <h2>{title}</h2>
         <p>
           Shading shows an empirical error band based on the 80th percentile of
           absolute validation errors.
@@ -480,16 +484,16 @@ export function Forecast() {
                 const i = params[0].dataIndex
                 const p = prediction[i - history.length]
                 return (
-                  label(data.dates[i]) +
+                  label(dates[i]) +
                   " · " +
                   (p
-                    ? format(p[1]) +
+                    ? forecastNumber(p[1]) +
                       " (" +
-                      format(p[0]) +
+                      forecastNumber(p[0]) +
                       " – " +
-                      format(p[2]) +
+                      forecastNumber(p[2]) +
                       ")"
-                    : format(history[i]))
+                    : forecastNumber(history[i]))
                 )
               },
             },
@@ -498,7 +502,7 @@ export function Forecast() {
             xAxis: {
               ...axis,
               type: "category",
-              data: data.dates.map((d) => label(d)),
+              data: dates.map((d) => label(d)),
             },
             yAxis,
             series: [
@@ -514,6 +518,8 @@ export function Forecast() {
               })),
               {
                 name: "Forecast",
+                symbolSize: (_: unknown, p: { dataIndex: number }) =>
+                  p.dataIndex === day + history.length ? 12 : 5,
                 type: "line",
                 lineStyle: { type: "dashed" },
                 color: "#3768d4",
@@ -530,13 +536,16 @@ export function Forecast() {
       <div className="split">
         <div className="paper">
           <h2>Model comparison</h2>
-          <p>Mean absolute error in starts · four weekly validation windows</p>
+          <p>Mean absolute error in {unit} · four weekly validation windows</p>
           <div className="scores">
             <div>
-              Weekday OLS<b>{format(model.ols)}</b>
+              Weekday OLS<b>{model.ols}</b>
             </div>
             <div>
-              Seasonal naïve<b>{format(model.naive)}</b>
+              Seasonal naïve<b>{model.naive}</b>
+            </div>
+            <div>
+              Extra Trees<b>{model.trees}</b>
             </div>
           </div>
           <p>
@@ -547,13 +556,15 @@ export function Forecast() {
         <div className="paper">
           <h2>Projected peak</h2>
           {prediction
-            .map((p, i) => ({ day: data.dates[history.length + i], n: p[1] }))
+            .map((p, i) => ({ day: dates[history.length + i], n: p[1] }))
             .sort((a, b) => b.n - a.n)
             .slice(0, 3)
             .map((p) => (
               <div key={p.day} className="row peak">
                 {label(p.day, true)}
-                <b>{format(p.n)} starts</b>
+                <b>
+                  {forecastNumber(p.n)} {unit}
+                </b>
               </div>
             ))}
           <p>
@@ -562,6 +573,6 @@ export function Forecast() {
           </p>
         </div>
       </div>
-    </div>
+    </>
   )
 }

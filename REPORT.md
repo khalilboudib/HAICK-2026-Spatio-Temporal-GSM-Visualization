@@ -20,7 +20,7 @@ The supplied archive contains 334 CSVs and 16,113,835 rows from 2023-03-01 to 20
 | Accepted and mapped | 16,093,141 |
 | Mapped via end coordinate | 3,386,627 |
 | Implied speed above 200 km/h | 38,999 |
-| Mapped with any GPS flag | 3,425,873 |
+| Mapped with any GPS flag | 9 |
 
 Flag counts describe subsets of mapped intervals. Source rows are retained independently because identical values cannot establish device identity. Quarantine preserves excluded rows. EventValue plays no role.
 
@@ -50,9 +50,21 @@ Each resolution indexes the anchor independently. Occupied cell counts are R5 (1
 
 Isolation Forest uses log starts, log event-seconds, GPS flag share and weekday across reporting days, with 200 trees, seed 2026 and 3% contamination. It flagged 10 days. The largest anomaly score (0.815) belongs to 2023-12-11, with 14 mapped starts. Investigate reporting completeness before interpreting low volume. This retrospective ranking carries no incident labels.
 
-Use the final 84 consecutive reporting days for the fleet and the 10 most active R5 cells in that window. In each of four successive seven-day validation windows, compare weekday-indicator ordinary least squares fitted to the preceding 56 days against repeating the previous week. Fleet mean absolute errors were **5,757.53** and **3,527.68** starts per day respectively. The lower-error method wins independently per series. Hotspot selection uses the full window, so cell scores are descriptive for the chosen cohort.
+We forecast three targets independently for the whole mapped fleet and 55 R5 zones. Each eligible zone has starts and completed events on every one of the final 84 reporting days. Together they represent 53.1% of mapped starts in that window. This selection favours heavily travelled or frequently reporting zones. A blank area in the forecast map has insufficient evidence for this model.
 
-The fleet model (Seasonal naïve) projects a peak of 60,971 starts on 2024-03-31 with an empirical band of 52,623 to 69,319. The half-width is the upper empirical 80th percentile of absolute validation errors, clipped at zero on the lower side. Selection and band estimation reuse validation data. There is no independent test period or guarantee of future coverage. Changes in reporting or fleet schedules can invalidate the projection.
+Starts count on the start date. Event-hours include only overlap with the calendar day. Median minutes measure the length of low-signal intervals completed that day, so unfinished events cannot contribute a future duration. These records do not establish the duration of a network outage.
+
+For each of four rolling weekly validation windows, fit a weekday regression to the preceding 56 days, repeat the previous week and fit an Extra Trees regressor with 48 trees, minimum leaf size two and seed 2026. Trees use weekday, lags of one through four weeks and their mean, with an expanding training window after the first four weeks. Every lag is available before each forecast week. The method with the lowest mean absolute error wins independently for each zone and target.
+
+| Target | Fleet OLS MAE | Fleet seasonal MAE | Fleet trees MAE | Fleet choice | Zones choosing trees | Zone-days flagged |
+|---|---:|---:|---:|---|---:|---:|
+| Starts | 5,757.527 | 3,527.679 | 3,994.391 | Seasonal naïve | 6 | 1 |
+| Event-hours | 357.357 | 224.878 | 259.955 | Seasonal naïve | 4 | 1 |
+| Median minutes | 0.020 | 0.032 | 0.024 | Weekday OLS | 12 | 9 |
+
+For 2024-03-31 through 2024-04-06, a review flag means the unrounded point forecast is at least 25% above the median of the previous eight matching weekdays and exceeds that median by more than the selected model's validation error. This is a screening threshold chosen for the dashboard. No verified outage labels are available to measure alert precision. Check reporting continuity, GPS flags and historical intervals before scheduling a repeat drive.
+
+The fleet starts model (Seasonal naïve) projects a peak of 60,971 starts on 2024-03-31 with an empirical band of 52,623 to 69,319. The half-width is the upper empirical 80th percentile of absolute validation errors. Lower bounds are clipped at zero. Selection and band estimation reuse validation data. There is no independent test period or guarantee of future coverage. Changes in reporting or fleet schedules can invalidate the projection.
 
 ## Reproduction
 

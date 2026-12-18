@@ -763,3 +763,205 @@ dialog p {
 .anomalies {
   max-height: 294px;
 }
+.targets,
+.forecastDays {
+  display: flex;
+  gap: 5px;
+}
+.targets {
+  padding: 4px;
+  background: #e5ecf1;
+  border-radius: 10px;
+}
+.targets button,
+.forecastDays button {
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 580;
+  color: #51637b;
+  border-radius: 7px;
+}
+.targets button[aria-pressed="true"] {
+  background: white;
+  color: var(--teal);
+  box-shadow: 0 1px 5px #12203615;
+}
+.forecastDays button {
+  flex: 1;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 11px 14px;
+}
+.forecastDays strong {
+  color: #173148;
+  font-size: 15px;
+}
+.forecastDays span,
+.watch small {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+  color: #677990;
+  margin-top: 2px;
+}
+.forecast .warning {
+  color: #af5100;
+  font-weight: 650;
+}
+.forecastDays button[aria-pressed="true"],
+.watchRows button[aria-pressed="true"] {
+  background: #e2f6f3;
+  border-color: #008678;
+}
+.forecastDays button:hover,
+.watchRows button:hover {
+  background: #f2fbfa;
+}
+.zoneMap {
+  background: #0d1e31;
+  color: white;
+  overflow: hidden;
+}
+.zoneMap .chart {
+  min-height: 300px;
+}
+.zoneMap .row span {
+  color: #b8cbe1;
+}
+.mapCaption {
+  font-size: 12px;
+  color: #ccd6e1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.mapCaption span:first-child {
+  color: #44d6cf;
+}
+.mapCaption span:nth-child(2) {
+  color: #ffb864;
+}
+.watchRows {
+  overflow: auto;
+  max-height: 315px;
+  margin-top: 10px;
+  scrollbar-width: thin;
+}
+.watchRows button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+}
+.watchRows button span:last-child {
+  text-align: right;
+}
+.biasPanel {
+  background: #e3eef9;
+  color: #304d69;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 12px 18px;
+}
+.review .back,
+.watch .back {
+  color: var(--teal);
+  gap: 8px;
+  font-weight: 600;
+}
+.review p + p {
+  margin-top: 5px;
+}
+.forecast .scores {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+}
+.forecast .paper {
+  min-width: 0;
+}
+@media (max-width: 950px) {
+  .forecastDays {
+    overflow: auto;
+  }
+  .forecastDays button {
+    min-width: 116px;
+  }
+  .outlook {
+    grid-template-columns: 1fr 1fr;
+  }
+  .targets button {
+    padding: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .forecastDays,
+  .biasPanel {
+    margin-bottom: 12px;
+  }
+  .forecastDays button {
+    min-width: 98px;
+    padding: 8px;
+  }
+  .review .row {
+    align-items: start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .review .scores b,
+  .forecast .scores b {
+    font-size: 17px;
+  }
+  .zoneMap .chart {
+    min-height: 280px;
+  }
+  .watchRows {
+    max-height: 235px;
+  }
+  .mapCaption {
+    gap: 7px;
+  }
+  .targets button {
+    font-size: 12px;
+  }
+}
+
+.ramp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ramp i {
+  width: 84px;
+  height: 9px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #e4f7f4, #58caba, #00766e);
+}
+.outlierKey {
+  font-size: 12px;
+  color: #ac5300;
+}
+.watch .back {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .calendar > .row {
+    align-items: start;
+    gap: 6px;
+    flex-direction: column;
+  }
+  .mapCaption {
+    font-size: 10px;
+  }
+}

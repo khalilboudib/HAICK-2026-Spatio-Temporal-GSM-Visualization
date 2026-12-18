@@ -33,9 +33,19 @@ For development run `.venv/bin/python -m uvicorn backend.main:app --reload` and 
 | 1–2 min | In **Explorer** choose **All**, drag across the lower timeline strip, then restore **30D**. Switch from event starts to logged hours. Click a bar for a single day or press play to advance through reporting dates. |
 | 2–3 min | Open the leading hotspot. Click an interval to inspect the original file, row and usable endpoints. Return to the overview, switch to H3 resolution 7 or 8 and use the cube to view relative heights. The crosshair resets the camera and the globe shows the entire study region. |
 | 3–4 min | In **Patterns**, inspect the missing months, then select an unusual December day. Compare the clock-hour profiles. The two-band horizon chart folds the upper half of each absolute difference over the lower half. Colour gives direction. Mention that different reporting-day counts affect totals. |
-| 4–5 min | In **Forecast**, compare weekday regression with the seasonal baseline. Change from the fleet to a hotspot and explain the uncertainty band. Return to Explorer and export the selected dates as CSV. |
+| 4–5 min | In **Forecast**, select **Median duration**, choose a day with review flags and click a zone. Compare the forecast with its weekday median and validation errors. Use **Export week** to save the review list and **Inspect 84-day history** to check the original intervals. |
 
 Date controls apply to Explorer and Patterns. Coordinates in the sidebar are cell centres. Each ranked row represents one cell, so a place name can recur. Panning changes the camera. Rankings, export and totals use the whole study area. The forecast always begins after the last reporting day. The daily timeline leaves file gaps blank. The hours KPI includes known carry-over from earlier intervals even during those gaps.
+
+## Reading the forecast
+
+![Forecast review showing projected median low-signal duration and flagged zones](docs/forecast.png)
+
+The map covers recurring resolution-5 zones with event starts and completions on every day in the last 84 days. Blue-green circles show forecast values with a minimum size for selection. Orange circles mark potential surges. The size scale stays fixed across the seven forecast days for each metric. Use the list to disambiguate overlapping markers. The forecast map excludes zones without sufficient logs.
+
+**Logged hours** sum the time all events intersect a day. **Median duration** measures a typical completed event in minutes. The fan chart compares three weeks of history to the forecast. **Inspect 84-day history** opens the selected cell and its longest intervals in Explorer, using the logged-hours layer for both duration targets. A GPS warning or change in route activity can motivate a data check before a field visit.
+
+The review rule compares each prediction with eight prior matching weekdays. It requires at least 25% growth and an increase above validation mean absolute error. The threshold is an operator aid. A missing flag gives no assurance about signal quality.
 
 ## Analytical path
 
@@ -43,7 +53,7 @@ Date controls apply to Explorer and Patterns. Coordinates in the sidebar are cel
 |---|---|
 | `pipeline/01_clean_and_enrich.py` | Inspect BOM and delimiters, parse timestamps and unrestricted duration hours, preserve source row references, compute great-circle displacement and GPS flags. Writes manifest, audit, parsed and quarantine files. |
 | `pipeline/02_spatial_h3_agg.py` | Index anchors independently at resolutions 5–8. Split at every hour including midnight, conserve seconds, compute daily aggregates, centre tables and full-window totals. |
-| `pipeline/03_ml_forecast_anomaly.py` | Fit a seeded Isolation Forest and compare two forecasting methods at rolling weekly origins. Produce daily anomaly scores and forecast JSON. |
+| `pipeline/03_ml_forecast_anomaly.py` | Fit a seeded Isolation Forest and compare three forecasting methods at rolling weekly origins. Produce daily anomaly scores and forecast JSON. |
 | `backend/main.py` | FastAPI with restricted CORS, DuckDB Parquet scans, typed inputs, bounded response cache and per-request cursors. |
 | `frontend/` | React, TypeScript, Tailwind and Vite. Deck.gl draws pickable H3 polygons and endpoint lines over MapLibre. Apache ECharts links the date brush, calendar, comparison and forecast charts. |
 
@@ -52,7 +62,7 @@ Date controls apply to Explorer and Patterns. Coordinates in the sidebar are cel
 - `GET /api/overview` returns audit statistics, reporting days with anomaly flags and hourly values.
 - `GET /api/cells?start=2024-03-01&end=2024-03-30&res=5` returns one row per intersecting cell. Columns are H3 ID, starts, overlap seconds, GPS flags and distinct active dates. Optional `west`, `east`, `south` and `north` filter by cell centre. Dates are inclusive in the source clock.
 - `GET /api/segments/{cell}?start=2024-03-01&end=2024-03-30&limit=12` returns up to 50 longest intersecting intervals. Durations are for whole source rows. The aggregate endpoints clip intervals to the requested dates.
-- `GET /api/forecast` supplies the recent history, validation scores, selected method and seven forecast triples for each series.
+- `GET /api/forecast` supplies starts, hours, median minutes, the comparison weekday medians, review flags, GPS support and validation scores. Forecast triples contain the lower bound, point estimate and upper bound.
 
 ## Verification
 
