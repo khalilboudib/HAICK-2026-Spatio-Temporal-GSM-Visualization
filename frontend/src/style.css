@@ -1,0 +1,765 @@
+@import "tailwindcss";
+:root {
+  font-family: "Inter Variable", sans-serif;
+  color: #18283b;
+  background: #f4f7fa;
+  --line: #e3e9ef;
+  --teal: #008678;
+  --muted: #647489;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+button,
+select,
+input {
+  cursor: pointer;
+}
+button {
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 3px solid #54bfb3;
+  outline-offset: 2px;
+}
+button svg,
+nav svg,
+label svg,
+.dates svg,
+h3 svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+h1,
+h2,
+h3,
+.brand {
+  font-weight: 660;
+  letter-spacing: -0.035em;
+}
+h1 {
+  font-size: 26px;
+}
+h2 {
+  font-size: 17px;
+}
+h3 {
+  font-size: 15px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 22px 0 7px;
+}
+p,
+.hint,
+.tops > .row span,
+.peak {
+  font-size: 13px;
+  color: var(--muted);
+}
+.row,
+nav,
+.actions,
+nav button,
+.tabs,
+.brand,
+.tag,
+.dates,
+.dates label,
+.mapFilters label,
+.bias,
+.stat,
+.hotspot,
+.back,
+header,
+.splash {
+  display: flex;
+  align-items: center;
+}
+.row,
+header {
+  justify-content: space-between;
+}
+nav {
+  background: white;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  height: 68px;
+  padding: 0 28px;
+  gap: 48px;
+}
+.brand {
+  font-size: 21px;
+  gap: 10px;
+  white-space: nowrap;
+  letter-spacing: -0.055em;
+}
+.mark,
+.symbol,
+.play,
+.mapTools button {
+  display: grid;
+  place-items: center;
+}
+.mark {
+  background: #018b7d;
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  justify-content: center;
+  gap: 2.5px;
+}
+.mark i {
+  width: 2.8px;
+  height: 8px;
+  border-radius: 9px;
+  background: white;
+}
+.mark i:nth-child(2) {
+  height: 16px;
+}
+.mark i:nth-child(3) {
+  height: 23px;
+}
+.mark i:nth-child(4) {
+  height: 14px;
+}
+.tabs {
+  height: 100%;
+  gap: 28px;
+}
+nav button {
+  font-size: 14px;
+  font-weight: 550;
+  color: #58677b;
+  gap: 8px;
+}
+.tabs button {
+  height: 100%;
+  border-bottom: 3px solid transparent;
+  padding: 3px 4px 0;
+}
+.tabs [aria-current],
+.tabs button:hover,
+.notes:hover {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.actions {
+  margin-left: auto;
+  gap: 24px;
+}
+.export {
+  padding: 10px 15px;
+  background: var(--teal);
+  color: white;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.export:hover,
+.play:hover {
+  background: #006458;
+}
+.explore {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 720px;
+}
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr clamp(326px, 25vw, 400px);
+}
+.atlas {
+  position: relative;
+  isolation: isolate;
+  background: #0a1524;
+  color: white;
+  overflow: hidden;
+}
+.mapFilters,
+.mapTools,
+.mapKey,
+.notice,
+.tip {
+  position: absolute;
+  border-radius: 9px;
+  box-shadow: 0 3px 15px #0002;
+}
+.mapFilters,
+.mapTools {
+  background: white;
+  color: #24354b;
+  top: 20px;
+  overflow: hidden;
+}
+.mapFilters {
+  left: 22px;
+  font-weight: 570;
+  font-size: 13px;
+  padding: 0 4px;
+}
+.mapFilters label {
+  position: relative;
+}
+.mapFilters label:first-child:after {
+  content: "";
+  height: 22px;
+  width: 1px;
+  background: var(--line);
+}
+.mapFilters svg {
+  position: absolute;
+  pointer-events: none;
+  left: 12px;
+}
+.mapFilters svg:last-child {
+  left: auto;
+  right: 10px;
+  width: 15px;
+}
+.mapFilters select {
+  padding: 12px 32px 12px 37px;
+  appearance: none;
+}
+.mapTools {
+  right: 20px;
+}
+.mapTools button {
+  width: 40px;
+  height: 40px;
+}
+.mapTools button + button {
+  border-top: 1px solid #e6eaf0;
+}
+.mapTools button:hover,
+.mapTools .active {
+  background: #daf5ef;
+  color: #00695f;
+}
+.mapTools svg {
+  width: 20px;
+  height: 20px;
+}
+.mapKey,
+.tip,
+.notice {
+  background: #0a1728ee;
+  border: 1px solid #829db44a;
+  font-size: 12px;
+  padding: 13px 16px;
+}
+.mapKey {
+  left: 22px;
+  bottom: 21px;
+}
+.swatches {
+  display: flex;
+  overflow: hidden;
+  border-radius: 3px;
+  gap: 2px;
+}
+.swatches i {
+  height: 10px;
+  width: 19px;
+}
+.mapKey span,
+.bias {
+  color: #c3d1e1;
+  font-size: 11px;
+}
+.bias {
+  gap: 7px;
+  margin-top: 9px;
+}
+.bias svg {
+  width: 14px;
+  height: 14px;
+}
+.credit {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  color: #cbd4df;
+  font-size: 10px;
+  text-shadow: 0 1px 2px black;
+}
+.tip {
+  pointer-events: none;
+  z-index: 5;
+  line-height: 1.7;
+}
+.notice {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+aside,
+.timeline,
+.paper,
+dialog {
+  background: white;
+}
+aside {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.summary,
+.tops,
+.inspect {
+  padding: 22px 24px;
+}
+.summary {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.tag {
+  gap: 6px;
+  font-weight: 600;
+  font-size: 11px;
+  background: #fff3e3;
+  color: #aa570d;
+  padding: 5px 9px;
+  border-radius: 6px;
+}
+.tag i {
+  background: #eb8424;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.stat {
+  gap: 13px;
+  height: clamp(68px, 9vh, 90px);
+  --ink: #008f80;
+  --wash: #ddf7f1;
+}
+.stat + .stat {
+  border-top: 1px solid #eef1f5;
+}
+.stat.m2 {
+  --ink: #5274d8;
+  --wash: #edf2ff;
+}
+.stat.m3 {
+  --ink: #d77928;
+  --wash: #fff3e3;
+}
+.stat b {
+  font-size: clamp(21px, 1.7vw, 27px);
+  letter-spacing: -0.045em;
+  font-weight: 630;
+  line-height: 1.2;
+}
+.symbol {
+  background: var(--wash);
+  color: var(--ink);
+  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+}
+.symbol svg {
+  width: 21px;
+}
+.spark {
+  color: var(--ink);
+  width: 30%;
+  margin-left: auto;
+}
+.tops {
+  padding-top: 18px;
+}
+.tops > .row {
+  margin-bottom: 9px;
+}
+.hotspot {
+  width: 100%;
+  gap: 12px;
+  padding: 12px 0;
+  font-size: 13px;
+  text-align: left;
+}
+.hotspot:hover,
+.interval:hover,
+.anomalies button:hover,
+.chosen {
+  background: #f0faf8;
+}
+.hotspot b {
+  font-weight: 540;
+}
+.rank,
+.hotspot svg {
+  color: #8292a7;
+  font-size: 12px;
+}
+.bar {
+  margin-top: 6px;
+  height: 5px;
+  border-radius: 8px;
+  background: #eff2f6;
+}
+.bar div {
+  height: 100%;
+  background: #ff9a48;
+  border-radius: 8px;
+}
+.hotspot:nth-of-type(-n + 2) .bar div {
+  background: #ff5c59;
+}
+.inspect .back {
+  color: var(--teal);
+  gap: 7px;
+  margin-bottom: 18px;
+  font-weight: 600;
+}
+.inspect code {
+  font-size: 11px;
+  color: var(--muted);
+}
+.interval,
+.peak,
+.anomalies button {
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.interval span,
+.details {
+  font-size: 12px;
+  color: var(--muted);
+}
+.details {
+  margin-top: 6px;
+  line-height: 1.65;
+}
+.timeline {
+  height: clamp(200px, 25vh, 270px);
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 15px 26px 16px;
+  gap: 5px;
+}
+.play {
+  width: 32px;
+  height: 32px;
+  background: var(--teal);
+  color: white;
+  border-radius: 50%;
+}
+.play svg {
+  fill: white;
+  width: 15px;
+}
+.periods {
+  display: flex;
+  gap: 3px;
+}
+.periods button {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 6px;
+}
+.periods .active,
+.periods button:hover {
+  background: #ddf5f1;
+  color: #007367;
+}
+.dates,
+.forecast select {
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 540;
+  border-radius: 7px;
+  padding: 8px 11px;
+  border: 1px solid #dce3e9;
+}
+.dates label {
+  position: relative;
+  gap: 8px;
+}
+.dates input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.dates input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.chart {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.page {
+  max-width: 1320px;
+  margin: auto;
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+.paper {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.paper .chart {
+  min-height: 230px;
+}
+.calendar .chart {
+  min-height: 165px;
+}
+.fan .chart {
+  min-height: 320px;
+}
+.split {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 20px;
+}
+.anomalies {
+  max-height: 230px;
+  overflow: auto;
+}
+.anomalies button {
+  padding: 10px 8px;
+}
+.anomalies b {
+  color: #ba561e;
+}
+.scores {
+  display: flex;
+  gap: 30px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 20px 0;
+}
+.scores b {
+  font-size: 22px;
+  color: #192941;
+  display: block;
+  letter-spacing: -0.04em;
+}
+.peak b {
+  color: var(--teal);
+}
+dialog {
+  margin: auto;
+  max-width: min(92vw, 530px);
+  padding: 28px;
+  border-radius: 16px;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #091727aa;
+}
+dialog p {
+  line-height: 1.7;
+  margin-bottom: 12px;
+}
+.splash {
+  justify-content: center;
+  height: 100dvh;
+  gap: 10px;
+  color: var(--teal);
+}
+@media (max-width: 950px) {
+  nav {
+    gap: 20px;
+    padding: 0 16px;
+  }
+  .tabs {
+    gap: 12px;
+  }
+  .hint,
+  .actions span {
+    display: none;
+  }
+  .actions {
+    gap: 12px;
+  }
+  .summary,
+  .tops,
+  .inspect {
+    padding: 16px;
+  }
+  .workspace {
+    grid-template-columns: 1fr 290px;
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0;
+    padding-top: 10px;
+  }
+  .brand {
+    font-size: 19px;
+  }
+  .tabs {
+    order: 3;
+    width: 100%;
+    height: 48px;
+    justify-content: space-around;
+  }
+  .tabs button {
+    font-size: 13px;
+  }
+  .explore {
+    height: auto;
+  }
+  .workspace {
+    display: contents;
+  }
+  .atlas {
+    height: 55dvh;
+    min-height: 390px;
+  }
+  .mapFilters,
+  .mapTools {
+    top: 10px;
+  }
+  .mapFilters {
+    left: 10px;
+    font-size: 12px;
+  }
+  .mapTools {
+    right: 10px;
+  }
+  .mapTools button {
+    width: 34px;
+    height: 36px;
+  }
+  .mapKey {
+    left: 8px;
+    padding: 10px;
+  }
+  aside {
+    order: 4;
+    overflow: visible;
+  }
+  .timeline {
+    height: 232px;
+    padding: 10px 8px;
+  }
+  .timeline > .row,
+  header {
+    align-items: flex-start;
+    gap: 8px;
+    flex-direction: column;
+  }
+  .timeline > .row > div:last-child {
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .dates,
+  .periods button {
+    font-size: 11px;
+    padding: 6px 4px;
+  }
+  .dates,
+  .dates label {
+    gap: 4px;
+  }
+  .dates svg {
+    width: 14px;
+  }
+  .page {
+    padding: 12px;
+    display: block;
+  }
+  .paper,
+  header {
+    margin-bottom: 10px;
+  }
+  .split {
+    display: block;
+  }
+  .paper {
+    padding: 12px;
+  }
+  .forecast select {
+    max-width: 100%;
+  }
+  .calendar {
+    overflow: auto;
+  }
+  .calendar .chart {
+    min-width: 700px;
+  }
+}
+.atlas > .maplibregl-map {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.atlas > .maplibregl-map {
+  isolation: isolate;
+}
+.interval,
+.details {
+  overflow-wrap: anywhere;
+}
+.mapFilters,
+.mapKey,
+.mapTools,
+.credit,
+.notice {
+  z-index: 1;
+}
+.mapKey {
+  pointer-events: none;
+}
+.mapKey strong {
+  white-space: nowrap;
+}
+.mapKey > div {
+  gap: 7px;
+}
+.mapKey {
+  max-width: calc(100% - 16px);
+}
+@media (max-width: 390px) {
+  .swatches i {
+    width: 14px;
+  }
+}
+.horizon .chart {
+  min-height: 54px;
+}
+.horizon p {
+  font-size: 12px;
+}
+.gapNote {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #9a4b07;
+}
+.anomalies {
+  max-height: 294px;
+}
