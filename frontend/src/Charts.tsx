@@ -193,7 +193,7 @@ export function Timeline({ info, range, change, metric }: Linked) {
           {info.days.some((d) => d[4] && within(d[0], range)) && (
             <span className="outlierKey">● Unusual day</span>
           )}
-          <span className="hint">Daily · {metrics[metric].toLowerCase()}</span>
+          <span className="hint">{metrics[metric]} per day</span>
         </div>
         <div className="flex items-center gap-4">
           <div className="periods">
@@ -216,7 +216,7 @@ export function Timeline({ info, range, change, metric }: Linked) {
             <CalendarDays />
             {range.map((d, i) => (
               <label key={i}>
-                {i === 1 && <span>–</span>}
+                {i === 1 && <span>to</span>}
                 {label(d, true)}
                 <input
                   type="date"
@@ -326,7 +326,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
       <header>
         <div>
           <h1>Activity patterns</h1>
-          <p>Selected metric · {metrics[metric]} · All mapped cells</p>
+          <p>{metrics[metric]} across all mapped zones</p>
         </div>
       </header>
       <div className="paper calendar">
@@ -336,7 +336,9 @@ export function Patterns({ info, range, change, metric }: Linked) {
             0 <i /> {format(ceiling)} {metrics[metric].toLowerCase()}
           </div>
         </div>
-        <p>Choose a day to inspect it. Blank dates have no source file.</p>
+        <p>
+          Select a date to see the hourly totals. Blank dates have no report.
+        </p>
         <Chart
           options={{
             grid: { ...grid, top: 12 },
@@ -385,14 +387,17 @@ export function Patterns({ info, range, change, metric }: Linked) {
       </div>
       <div className="split">
         <div className="paper">
-          <h2>By hour of day</h2>
+          <h2>Hourly totals</h2>
           <p>
-            Current vs previous period · {count(range)} vs {count(prior)}{" "}
-            reporting days
+            Selected dates · {count(range)}{" "}
+            {count(range) === 1 ? "report" : "reports"}
+            <br />
+            Previous period · {count(prior)}{" "}
+            {count(prior) === 1 ? "report" : "reports"}
           </p>
           {count(range) !== count(prior) && (
             <p className="gapNote">
-              Reporting days differ. Raw totals may reflect missing files.
+              Missing reports can explain a difference in totals.
             </p>
           )}
           <Chart
@@ -425,7 +430,10 @@ export function Patterns({ info, range, change, metric }: Linked) {
         </div>
         <div className="paper">
           <h2>Unusual days</h2>
-          <p>Isolation Forest · full archive · higher score is more unusual</p>
+          <p>
+            Higher scores mean more unusual days. Isolation Forest checks
+            volume, duration, GPS flags and weekday.
+          </p>
           <div className="anomalies">
             {info.days
               .filter((d) => d[4])
@@ -473,8 +481,8 @@ export function ForecastDetail({
       <div className="paper fan">
         <h2>{title}</h2>
         <p>
-          Shading shows an empirical error band based on the 80th percentile of
-          absolute validation errors.
+          The shaded range uses the 80th percentile of absolute forecast errors
+          over four weeks. Actual values may fall outside it.
         </p>
         <Chart
           options={{
@@ -488,11 +496,12 @@ export function ForecastDetail({
                   " · " +
                   (p
                     ? forecastNumber(p[1]) +
-                      " (" +
+                      " · range " +
                       forecastNumber(p[0]) +
-                      " – " +
+                      " to " +
                       forecastNumber(p[2]) +
-                      ")"
+                      " " +
+                      unit
                     : forecastNumber(history[i]))
                 )
               },
@@ -535,8 +544,11 @@ export function ForecastDetail({
       </div>
       <div className="split">
         <div className="paper">
-          <h2>Model comparison</h2>
-          <p>Mean absolute error in {unit} · four weekly validation windows</p>
+          <h2>Forecast error by model</h2>
+          <p>
+            These scores show how far each model missed the recorded value on
+            average, in {unit}.
+          </p>
           <div className="scores">
             <div>
               Weekday OLS<b>{model.ols}</b>
@@ -549,12 +561,12 @@ export function ForecastDetail({
             </div>
           </div>
           <p>
-            <ChartNoAxesCombined className="inline" /> Selected {model.method}{" "}
-            using validation error. Future performance can differ.
+            <ChartNoAxesCombined className="inline" /> We used {model.method}{" "}
+            because it had the lowest average error.
           </p>
         </div>
         <div className="paper">
-          <h2>Projected peak</h2>
+          <h2>Highest daily forecasts</h2>
           {prediction
             .map((p, i) => ({ day: dates[history.length + i], n: p[1] }))
             .sort((a, b) => b.n - a.n)
@@ -567,10 +579,7 @@ export function ForecastDetail({
                 </b>
               </div>
             ))}
-          <p>
-            Changes may reflect fleet activity or reporting. Signal quality
-            outside logged events is unknown.
-          </p>
+          <p>A change in routes or reporting can change these estimates.</p>
         </div>
       </div>
     </>

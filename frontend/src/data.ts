@@ -126,9 +126,8 @@ export function useData<T>(url: string): { data?: T; error?: string } {
           set({
             url,
             error:
-              "Could not load data (" +
-              e.message +
-              "). Check the API and reload.",
+              "The dashboard could not load the reports. Check that the data server is running and reload the page. Error " +
+              e.message,
           })
       })
     return () => controller.abort()

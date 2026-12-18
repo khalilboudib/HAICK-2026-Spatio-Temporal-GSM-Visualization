@@ -345,7 +345,7 @@ export function Atlas({
           >
             {[5, 6, 7, 8].map((v) => (
               <option key={v} value={v}>
-                H3 · {v}
+                H3 level {v}
               </option>
             ))}
           </select>
@@ -381,7 +381,7 @@ export function Atlas({
           {failed
             ? "Enable WebGL 2 to view the map"
             : loading
-              ? "Loading cells…"
+              ? "Loading zones…"
               : "No Logged Events (Unobserved or ≥30% Signal)"}
         </div>
       )}
@@ -401,7 +401,7 @@ export function Atlas({
           {format(hover.c[1])} starts · {format(hover.c[2] / 3600)} h<br />
           {format(hover.c[3])} GPS flags
           <br />
-          Click to inspect
+          Select to see events
         </div>
       )}
       <div className="mapKey">
@@ -413,11 +413,11 @@ export function Atlas({
             ))}
           </div>
           {compact(value(cells[0]?.[metric] ?? 0, metric))}
-          <span>log</span>
+          <span>Log scale</span>
         </div>
         {cells.some((c) => c[metric] === 0) && (
           <div className="bias">
-            Grey cells · intervals with zero {metrics[metric].toLowerCase()}
+            Grey zones have events but no {metrics[metric].toLowerCase()}.
           </div>
         )}
         <div className="bias">

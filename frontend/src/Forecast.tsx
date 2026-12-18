@@ -82,6 +82,15 @@ export function Forecast({
     ),
   )
   const [lo, point, hi] = model.prediction[day]
+  const weekday = new Date(future[day] + "T00:00:00Z").toLocaleDateString(
+    "en-GB",
+    {
+      weekday: "long",
+      timeZone: "UTC",
+    },
+  )
+  const usual = model.reference[day]
+  const change = point - usual
   const support =
     Object.values(data.cells).reduce((sum, r) => sum + r.starts, 0) /
     data.fleet.starts
@@ -145,10 +154,10 @@ export function Forecast({
     <div className="page forecast">
       <header>
         <div>
-          <h1>Seven-day outlook</h1>
+          <h1>Seven-day forecast</h1>
           <p>
-            Archive forecast after {label(cutoff, true)} · GSM below 30% ·{" "}
-            {trends.length} recurring H3 zones
+            We used fleet reports through {label(cutoff, true)} to forecast
+            low-signal events in {trends.length} zones.
           </p>
         </div>
         <div className="targets">
@@ -168,7 +177,10 @@ export function Forecast({
           <button key={d} aria-pressed={day === i} onClick={() => selectDay(i)}>
             <strong>{label(d)}</strong>
             <span className={alerts[i] ? "warning" : ""}>
-              {alerts[i] ? alerts[i] + " to review" : "No surge flags"}
+              {alerts[i]
+                ? alerts[i] +
+                  (alerts[i] === 1 ? " zone flagged" : " zones flagged")
+                : "No surge flags"}
             </span>
           </button>
         ))}
@@ -177,9 +189,9 @@ export function Forecast({
         <div className="paper zoneMap">
           <div className="row">
             <h2>
-              Projected {name.toLowerCase()} · {label(future[day])}
+              {name} · {label(future[day], true)}
             </h2>
-            <span>R5</span>
+            <span>H3 level 5</span>
           </div>
           <Chart
             options={{
@@ -252,8 +264,8 @@ export function Forecast({
             }}
           />
           <div className="mapCaption">
-            <span>● Larger circle = higher value</span>
-            <span>● Surge flag</span> Zoom or pan · Natural Earth
+            <span>Larger circles show higher forecasts.</span>
+            <span>Orange marks a surge flag.</span> Natural Earth
           </div>
         </div>
         <div className="paper watch">
@@ -264,7 +276,7 @@ export function Forecast({
             </button>
           </div>
           <p>
-            Flagged zones first, then highest projected {name.toLowerCase()}.
+            Flagged zones appear first. Select a zone to see its forecast below.
           </p>
           <div className="watchRows">
             {order.map((t) => (
@@ -280,7 +292,9 @@ export function Forecast({
                 </span>
                 <span>
                   {forecastNumber(t.point)} {unit}
-                  <small>Usual {forecastNumber(t.reference)}</small>
+                  <small>
+                    {weekday} median {forecastNumber(t.reference)} {unit}
+                  </small>
                 </span>
               </button>
             ))}
@@ -288,12 +302,17 @@ export function Forecast({
         </div>
       </div>
       <div className="biasPanel">
-        <b>Only recorded fleet events are modeled.</b> Each marked zone had
-        starts and completions on all {data.supportDays} reporting days.
-        Together they account for {format(100 * support)}% of mapped starts in
-        that window. Unmarked zones lack consistent logs for forecasting. No
-        Logged Events (Unobserved or ≥30% Signal) gives no evidence of coverage
-        quality.
+        <b>Why some zones have no forecast</b>
+        <p>
+          A blank zone may still have logged events. We only forecast zones with
+          event starts and completions on each of the last {data.supportDays}{" "}
+          days. The {trends.length} qualifying zones account for{" "}
+          {format(100 * support)}% of mapped starts during that period.
+        </p>
+        <small>
+          In Explorer, the label "No Logged Events (Unobserved or ≥30% Signal)"
+          means the fleet recorded no events there for the selected dates.
+        </small>
       </div>
       <div className="paper review">
         <div className="row">
@@ -330,39 +349,43 @@ export function Forecast({
             </b>
           </div>
           <div>
-            Empirical band
+            Forecast range
             <b>
-              {forecastNumber(lo)} – {forecastNumber(hi)}
+              {forecastNumber(lo)} to {forecastNumber(hi)} {unit}
             </b>
           </div>
           <div>
-            Usual weekday
+            {weekday} median
             <b>
-              {forecastNumber(model.reference[day])} {unit}
+              {forecastNumber(usual)} {unit}
             </b>
           </div>
           <div>
-            Prior starts<b>{format(region.starts)}</b>
+            Starts in {data.supportDays} days<b>{format(region.starts)}</b>
           </div>
           <div>
-            GPS flags<b>{format((100 * region.flags) / region.starts)}%</b>
+            Starts with GPS flags
+            <b>{format((100 * region.flags) / region.starts)}%</b>
           </div>
         </div>
         <p>
           {target === "minutes"
-            ? "Median length of low-signal intervals by completion date. The logs cannot establish network outage duration."
+            ? "We group events by the day they ended. Their median duration cannot tell us how long a network outage lasted."
             : target === "hours"
-              ? "Event-hours sum overlapping low-signal intervals across vehicles. They can exceed 24 hours a day."
-              : "A vehicle can trigger multiple events. Changes in fleet activity can change starts."}
+              ? "We add up the time each event lasts that day. Overlapping events can push the total above 24 hours."
+              : "One vehicle can trigger several events. Busier routes may have more starts."}
         </p>
         <p>
           <strong className={model.surge[day] ? "warning" : ""}>
             {model.surge[day]
-              ? "Surge flag · Check reporting and repeat the drive before escalation."
-              : "No surge flag for this selection."}
+              ? "Surge flag. Check the reports and repeat the drive before escalating."
+              : "No surge flag."}
           </strong>{" "}
-          A flag requires a forecast at least 25% above the last eight matching
-          weekdays’ median and a difference larger than validation MAE.
+          {change === 0
+            ? "The forecast matches the median"
+            : `The forecast is ${forecastNumber(Math.abs(change))} ${unit} ${change > 0 ? "above" : "below"} the median`}{" "}
+          for the last eight {weekday}s. We flag increases of at least 25% that
+          also exceed the model's mean absolute error of {model.mae} {unit}.
         </p>
       </div>
       <ForecastDetail {...{ model, title, unit, day }} dates={data.dates} />

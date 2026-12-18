@@ -30,6 +30,10 @@ try {
     await page.screenshot({ path: "/tmp/atlas-" + name + ".png" })
   }
   await shot("home")
+  await page.getByRole("button", { name: "Data notes" }).click()
+  await page.getByRole("dialog", { name: "What the fleet recorded" }).waitFor()
+  await shot("notes")
+  await page.keyboard.press("Escape")
   assert.ok(
     await page
       .locator(".atlas canvas")
@@ -61,6 +65,8 @@ try {
   await page.locator(".hotspot").first().click()
   await page.locator(".interval").first().click()
   await shot("inspect")
+  await page.locator(".interval").first().click()
+  assert.equal(await page.locator(".details").count(), 0)
   await page.locator(".back").click()
   await page.getByText("7D", { exact: true }).click()
   await page.getByLabel("H3 resolution").selectOption("6")
@@ -96,6 +102,10 @@ try {
   await shot("forecast")
   await page.locator(".fan").scrollIntoViewIfNeeded()
   await shot("fan")
+  assert.match(
+    await page.locator(".review").innerText(),
+    /mean absolute error of [0-9.]+ min/,
+  )
   await page.getByText("Inspect 84-day history").click()
   await page.locator(".interval").first().waitFor()
   assert.equal(await page.getByLabel("H3 resolution").inputValue(), "5")
