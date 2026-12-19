@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useRef } from "react"
+import { memo, useEffect, useMemo, useState, useCallback, useRef } from "react"
 import { createRoot } from "react-dom/client"
 import {
   Map as MapIcon,
@@ -7,6 +7,8 @@ import {
   Info,
   Download,
   ChevronRight,
+  Circle,
+  CircleDot,
   ArrowLeft,
   Activity,
   Timer,
@@ -16,8 +18,15 @@ import {
   X,
   MapPin,
 } from "lucide-react"
-import { cellToLatLng } from "h3-js"
+import {
+  cellToLatLng,
+  gridDisk,
+  cellToBoundary,
+  isValidCell,
+  getResolution,
+} from "h3-js"
 import "@fontsource-variable/inter/index.css"
+import "@fontsource-variable/manrope/index.css"
 import "./style.css"
 import { Atlas } from "./Atlas"
 import { Forecast } from "./Forecast"
@@ -29,6 +38,9 @@ import {
   type Span,
   type Segment,
   format,
+  palette,
+  band,
+  noEvents,
   value,
   metrics,
   nearest,
@@ -38,238 +50,294 @@ import {
   useData,
 } from "./data"
 
-function Spark({ values, id }: { values: number[]; id: number }) {
-  const max = Math.max(1, ...values)
-  const points = values
-    .map((n, i) =>
-      [(i * 102) / Math.max(1, values.length - 1), 32 - (30 * n) / max].join(
-        ",",
-      ),
-    )
-    .join(" ")
+const Neighborhood = memo(function Neighborhood({
+  cell,
+  values,
+  max,
+}: {
+  cell: string
+  values: Map<string, number>
+  max: number
+}) {
+  const [lat, lon] = cellToLatLng(cell)
+  const scale = Math.cos((lat * Math.PI) / 180)
+  const polygons = gridDisk(cell, 1).map((id) => ({
+    id,
+    points: cellToBoundary(id).map(([y, x]) => [(x - lon) * scale, lat - y]),
+  }))
+  const radius = Math.max(
+    ...polygons.flatMap((p) => p.points.map(([x, y]) => Math.hypot(x, y))),
+  )
   return (
-    <svg className="spark" viewBox="0 0 102 36" aria-hidden="true">
-      <defs>
-        <linearGradient id={"g" + id} x1="0" x2="0" y1="0" y2="1">
-          <stop stopColor="currentColor" stopOpacity=".24" />
-          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <polygon
-        points={"0,36 " + points + " 102,36"}
-        fill={"url(#g" + id + ")"}
-      />
-      <polyline
-        points={points}
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-        fill="none"
-      />
+    <svg className="neighborhood" viewBox="-50 -50 100 100" aria-hidden="true">
+      {polygons.map(({ id, points }) => {
+        const v = values.get(id)
+        return (
+          <polygon
+            key={id}
+            points={points
+              .map((pair) => pair.map((x) => (47 * x) / radius).join(","))
+              .join(" ")}
+            fill={
+              v === undefined ? "#292d3d" : (palette[band(v, max)] ?? "#79869b")
+            }
+            stroke="#12141e"
+            strokeWidth="3"
+          />
+        )
+      })}
     </svg>
   )
-}
+})
+
 function Summary({
   info,
   range,
   cells,
   select,
   metric,
+  setMetric,
   loading,
+  error,
+  preview,
+  patterns,
 }: {
   info: Overview
   range: Span
   cells: Cell[]
   select: (c: Cell) => void
   metric: Metric
+  setMetric: (m: Metric) => void
   loading: boolean
+  error?: string
+  preview: (id?: string) => void
+  patterns: boolean
 }) {
   const days = info.days.filter((d) => within(d[0], range))
-  const hours = info.hours.filter((d) => within(d[0], range))
   const missing =
     1 + (Date.parse(range[1]) - Date.parse(range[0])) / 86400000 - days.length
+  const hours = info.hours.filter((d) => within(d[0], range))
   const total = (m: Metric) =>
     hours.reduce((sum, d) => sum + value(Number(d[m + 1]), m), 0)
-  const group =
-    days.length === 1
-      ? hours.map((d) => d.slice(2) as number[])
-      : days.map((d) => d.slice(1, 4) as number[])
+  const values = useMemo(
+    () => new Map(cells.map((c) => [c[0], c[metric]])),
+    [cells, metric],
+  )
+  const [limit, show] = useState(10)
+  const ranked = cells.slice(0, limit).filter((c) => c[metric] > 0)
   return (
     <>
-      <div className="summary">
+      <section className="summary">
         <div className="row">
-          <h2>Fleet overview</h2>
+          <h1>Fleet overview</h1>
           <span className="tag">
-            <i />
+            <RadioTower />
             GSM &lt; 30%
           </span>
         </div>
+        <p>
+          {label(range[0], true)}
+          {range[0] !== range[1] && " to " + label(range[1], true)}
+        </p>
         {missing > 0 && (
           <p className="gapNote">
-            Reports are missing for {missing} {missing === 1 ? "day" : "days"}.
-            Events that began earlier still count toward logged hours.
+            {missing} {missing === 1 ? "report is" : "reports are"} missing.
+            Hours include events still running from earlier dates.
           </p>
         )}
-        {([1, 2, 3] as const).map((m, i) => {
-          const Icon = [Activity, Timer, Locate][i]
-          return (
-            <div className={"stat m" + m} key={m}>
-              <div className="symbol">
+        <div
+          className="metricList"
+          aria-live="polite"
+          role="group"
+          aria-label="Display metric"
+        >
+          {([1, 2, 3] as const).map((m, i) => {
+            const Icon = [Activity, Timer, Locate][i]
+            return (
+              <button
+                key={m}
+                aria-pressed={metric === m}
+                onClick={() => setMetric(m)}
+              >
                 <Icon />
-              </div>
-              <div>
-                <p>{metrics[m]}</p>
-                <b>{format(total(m))}</b>
-              </div>
-              <Spark values={group.map((d) => d[i])} id={m} />
-            </div>
-          )
-        })}
-      </div>
-      <div className="tops">
-        <div className="row">
-          <h2>Hotspots</h2>
-          <span>{metrics[metric]}</span>
+                {metrics[m]}
+                <strong>{format(total(m))}</strong>
+                {metric === m ? <CircleDot /> : <Circle />}
+              </button>
+            )
+          })}
         </div>
-        {loading ? (
-          <p>Loading hotspots…</p>
-        ) : cells.length === 0 ? (
-          <p>No Logged Events (Unobserved or ≥30% Signal)</p>
-        ) : cells[0][metric] === 0 ? (
-          <p>No {metrics[metric].toLowerCase()} on these dates.</p>
-        ) : (
-          cells
-            .slice(0, 10)
-            .filter((c) => c[metric] > 0)
-            .map((c, i) => (
+      </section>
+      {!patterns && (
+        <section className="tops">
+          <div className="row">
+            <h2>Hotspots</h2>
+            {!loading && !error && <span>{format(cells.length)} zones</span>}
+          </div>
+          <div className="row headings">
+            <span>Rank &amp; nearest town</span>
+            <span>{metrics[metric]}</span>
+          </div>
+          {error ? (
+            <p role="alert">{error}</p>
+          ) : loading ? (
+            <p>Loading hotspots…</p>
+          ) : !cells.length ? (
+            <p>{noEvents}</p>
+          ) : !ranked.length ? (
+            <p>No {metrics[metric].toLowerCase()} on these dates.</p>
+          ) : (
+            ranked.map((c, i) => (
               <button
                 className="hotspot"
                 key={c[0]}
                 onClick={() => select(c)}
-                title={c[0]}
+                onMouseEnter={() => preview(c[0])}
+                onMouseLeave={() => preview()}
+                onFocus={() => preview(c[0])}
+                onBlur={() => preview()}
+                title={c[0] + " · Centre zone and six neighbours"}
               >
-                <span className="rank">{String(i + 1).padStart(2, "0")}</span>
-                <div className="grow">
-                  <div className="row">
-                    <b>{nearest(c[0])}</b>
-                    <strong>{format(value(c[metric], metric))}</strong>
-                  </div>
-                  <div className="bar">
-                    <div
-                      style={{
-                        width: (c[metric] / cells[0][metric]) * 100 + "%",
-                      }}
-                    />
-                  </div>
-                </div>
+                <span className="rank">{i + 1}</span>
+                <Neighborhood
+                  cell={c[0]}
+                  values={values}
+                  max={cells[0][metric]}
+                />
+                <span className="place">{nearest(c[0])}</span>
+                <strong>{format(value(c[metric], metric))}</strong>
                 <ChevronRight />
               </button>
             ))
-        )}
-      </div>
+          )}
+          {cells[limit]?.[metric] > 0 && (
+            <button className="back more" onClick={() => show(limit + 10)}>
+              Show 10 more
+            </button>
+          )}
+        </section>
+      )}
     </>
   )
 }
 function Inspector({
+  id,
+  message,
   cell,
   params,
   close,
   segment,
   set,
 }: {
-  cell: Cell
+  id: string
+  message?: string
+  cell?: Cell
   params: string
   close: () => void
   segment?: Segment
   set: (s?: Segment) => void
 }) {
   const { data, error } = useData<Segment[]>(
-    "/api/segments/" + cell[0] + "?" + params,
+    cell ? "/api/segments/" + id + "?" + params : "",
   )
-  const [lat, lon] = cellToLatLng(cell[0])
+  const [lat, lon] = cellToLatLng(id)
   return (
     <div className="inspect">
       <button className="back" onClick={close}>
         <ArrowLeft /> Fleet overview
       </button>
-      <h2>Near {nearest(cell[0])}</h2>
+      <h1>Near {nearest(id)}</h1>
       <code>
-        {cell[0]} · {lat.toFixed(3)}, {lon.toFixed(3)}
+        {id} · {lat.toFixed(3)}, {lon.toFixed(3)}
       </code>
-      <div className="scores">
-        <div>
-          Event starts<b>{format(cell[1])}</b>
+      {!cell ? (
+        <div className="emptyZone" role="status">
+          {message || (
+            <>
+              <p>No records for this zone on the selected dates.</p>
+              <p>{noEvents}</p>
+            </>
+          )}
         </div>
-        <div>
-          Logged hours<b>{format(cell[2] / 3600)}</b>
-        </div>
-      </div>
-      <p>
-        This zone logged events on {cell[4]} {cell[4] === 1 ? "day" : "days"}.
-        {cell[1] > 0
-          ? ` GPS checks flagged ${format(cell[3])} events, ${format((cell[3] / cell[1]) * 100)}% of starts.`
-          : " All events started before these dates."}
-      </p>
-      <h3>Longest events</h3>
-      <p>
-        Durations include time outside the selected dates. Select an event to
-        see where it started and ended. Teal marks the start and orange marks
-        the end.
-      </p>
-      {!data
-        ? error || "Loading events…"
-        : data.map((s) => (
-            <button
-              className={"interval " + (s === segment ? "chosen" : "")}
-              aria-expanded={s === segment}
-              key={s.file + s.line}
-              onClick={() => set(segment === s ? undefined : s)}
-            >
-              <div className="row">
-                <b>
-                  {label(s.t0.slice(0, 10), true)} · {s.t0.slice(11)}
-                </b>
-                <strong>{format(s.seconds / 60)} min</strong>
-              </div>
-              <span>
-                {s.jump
-                  ? "GPS flag. Implied speed exceeds 200 km/h."
-                  : s.fallback
-                    ? "Only the end location is usable."
-                    : s.bad_end
-                      ? "Only the start location is usable."
-                      : format(s.km!) + " km between locations"}
-              </span>
-              {s === segment && (
-                <div className="details">
-                  From {s.t0.replace("T", " ")}
-                  <br />
-                  To {s.t1.replace("T", " ")}
-                  <br />
-                  {s.kph != null && (
-                    <>
-                      Straight-line speed · {format(s.kph)} km/h
+      ) : (
+        <>
+          <div className="scores" aria-live="polite">
+            <div>
+              Event starts<b>{format(cell[1])}</b>
+            </div>
+            <div>
+              Logged hours<b>{format(cell[2] / 3600)}</b>
+            </div>
+          </div>
+          <p>
+            This zone logged events on {cell[4]}{" "}
+            {cell[4] === 1 ? "day" : "days"}.
+            {cell[1] > 0
+              ? ` GPS checks flagged ${format(cell[3])} events, ${format((cell[3] / cell[1]) * 100)}% of starts.`
+              : " All events started before these dates."}
+          </p>
+          <h2>Longest events</h2>
+          <p>
+            Durations include time outside the selected dates. Select an event
+            to see where it started and ended. Teal marks the start and orange
+            marks the end. GPS jumps show only the start.
+          </p>
+          {!data
+            ? error || "Loading events…"
+            : data.map((s) => (
+                <button
+                  className={"interval " + (s === segment ? "chosen" : "")}
+                  aria-expanded={s === segment}
+                  key={s.file + s.line}
+                  onClick={() => set(segment === s ? undefined : s)}
+                >
+                  <div className="row">
+                    <b>
+                      {label(s.t0.slice(0, 10), true)} · {s.t0.slice(11)}
+                    </b>
+                    <strong>{format(s.seconds / 60)} min</strong>
+                  </div>
+                  <span>
+                    {s.jump
+                      ? "GPS flag. Implied speed exceeds 200 km/h."
+                      : s.fallback
+                        ? "Only the end location is usable."
+                        : s.bad_end
+                          ? "Only the start location is usable."
+                          : format(s.km!) + " km between locations"}
+                  </span>
+                  {s === segment && (
+                    <div className="details">
+                      From {s.t0.replace("T", " ")}
                       <br />
-                    </>
-                  )}
-                  Coordinates show latitude first. <br />
-                  {s.x0 != null && s.y0 != null && (
-                    <>
-                      Start · {s.y0}°, {s.x0}°
+                      To {s.t1.replace("T", " ")}
                       <br />
-                    </>
+                      {s.kph != null && (
+                        <>
+                          Straight-line speed · {format(s.kph)} km/h
+                          <br />
+                        </>
+                      )}
+                      Coordinates show latitude first. <br />
+                      {s.x0 != null && s.y0 != null && (
+                        <>
+                          Start · {s.y0}°, {s.x0}°
+                          <br />
+                        </>
+                      )}
+                      {s.x1 != null && s.y1 != null && (
+                        <>
+                          End · {s.y1}°, {s.x1}°
+                          <br />
+                        </>
+                      )}
+                      {s.file} · row {s.line}
+                    </div>
                   )}
-                  {s.x1 != null && s.y1 != null && (
-                    <>
-                      End · {s.y1}°, {s.x1}°
-                      <br />
-                    </>
-                  )}
-                  {s.file} · row {s.line}
-                </div>
-              )}
-            </button>
-          ))}
+                </button>
+              ))}
+        </>
+      )}
     </div>
   )
 }
@@ -280,6 +348,7 @@ function Notes({ info }: { info: Overview }) {
     <>
       <button
         className="notes"
+        aria-label="Data notes"
         title="Data notes"
         onClick={() => dialog.current?.showModal()}
       >
@@ -331,24 +400,114 @@ function Notes({ info }: { info: Overview }) {
           Each zone is an H3 hexagon. Town names help you locate it. The map
           uses a logarithmic colour scale. The highest value in your selection
           sets the top of that scale. Zooming leaves fleet totals and rankings
-          unchanged.
+          unchanged. Each small map in the ranking shows the zone in the centre
+          and the six zones around it.
         </p>
       </dialog>
     </>
   )
 }
 function Dashboard({ info }: { info: Overview }) {
-  const [tab, view] = useState(0)
-  const [metric, metricSet] = useState<Metric>(1)
-  const [res, level] = useState(5)
-  const last = info.days.at(-1)![0]
-  const [range, span] = useState<Span>([shift(last, -29), last])
-  const [selectedId, pick] = useState<string>(),
-    [segment, set] = useState<Segment>()
+  const first = info.days[0][0],
+    last = info.days.at(-1)![0]
+  function readLocation() {
+    const q = new URLSearchParams(location.search)
+    const d = (s: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+      s >= first &&
+      s <= last &&
+      Number.isFinite(Date.parse(s)) &&
+      shift(s, 0) === s
+    const start = q.get("start") || "",
+      end = q.get("end") || ""
+    const res = [5, 6, 7, 8].find((v) => String(v) === q.get("res")) || 5
+    const zone = q.get("zone") || ""
+    return {
+      tab:
+        q.get("view") === "forecast" ? 2 : q.get("view") === "patterns" ? 1 : 0,
+      metric:
+        q.get("metric") === "hours" ? 2 : q.get("metric") === "flags" ? 3 : 1,
+      res,
+      range: (d(start) && d(end) && start <= end
+        ? [start, end]
+        : [shift(last, -29), last]) as Span,
+      zone: isValidCell(zone) && getResolution(zone) === res ? zone : undefined,
+      forecast: {
+        target: q.get("target") || "hours",
+        day: Number(q.get("day")) || 0,
+        region: q.get("region") || "",
+      },
+    }
+  }
+  const [initial] = useState(readLocation)
+  const [forecast, setForecast] = useState(initial.forecast)
+  const [tab, view] = useState(initial.tab)
+  const [metric, metricSet] = useState<Metric>(initial.metric as Metric)
+  const [res, level] = useState(initial.res)
+  const [range, span] = useState<Span>(initial.range)
+  const [selectedId, pick] = useState(initial.zone)
+  const [segment, set] = useState<Segment>()
+  const [preview, highlight] = useState<string>()
+  const [expanded, expand] = useState(false)
   const select = useCallback((c?: Cell) => {
+    highlight(undefined)
     pick(c?.[0])
     set(undefined)
+    if (c) expand(false)
   }, [])
+  const setMetric = (m: Metric) => {
+    metricSet(m)
+    highlight(undefined)
+    set(undefined)
+  }
+  const url = (i: number) => {
+    const q = new URLSearchParams({
+      view: ["explorer", "patterns", "forecast"][i],
+      start: range[0],
+      end: range[1],
+      metric: ["", "starts", "hours", "flags"][metric],
+      res: String(res),
+    })
+    if (selectedId) q.set("zone", selectedId)
+    if (i === 2) {
+      q.set("target", forecast.target)
+      q.set("day", String(forecast.day))
+      if (forecast.region) q.set("region", forecast.region)
+    }
+    return "?" + q
+  }
+  useEffect(() => {
+    history.replaceState(null, "", url(tab))
+  }, [tab, range, metric, res, selectedId, forecast])
+  useEffect(() => {
+    function restore() {
+      const state = readLocation()
+      view(state.tab)
+      setForecast(state.forecast)
+      span(state.range)
+      metricSet(state.metric as Metric)
+      level(state.res)
+      select()
+      pick(state.zone)
+      expand(false)
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") expand(false)
+    }
+    window.addEventListener("popstate", restore)
+    window.addEventListener("keydown", escape)
+    return () => {
+      window.removeEventListener("popstate", restore)
+      window.removeEventListener("keydown", escape)
+    }
+  }, [select])
+  function navigate(i: number) {
+    if (i !== tab) history.pushState(null, "", url(i))
+    view(i)
+    expand(false)
+    highlight(undefined)
+    window.scrollTo(0, 0)
+  }
   const params = new URLSearchParams({
     start: range[0],
     end: range[1],
@@ -364,10 +523,22 @@ function Dashboard({ info }: { info: Overview }) {
       [],
     [data, metric],
   )
-  const selected = cells.find((c) => c[0] === selectedId)
+  const selected = selectedId
+    ? cells.find((c) => c[0] === selectedId)
+    : undefined
+  useEffect(() => {
+    if (selectedId && tab === 0) {
+      document
+        .querySelector<HTMLButtonElement>(".inspect .back")
+        ?.focus({ preventScroll: true })
+      if (window.matchMedia("(max-width:840px)").matches)
+        document.querySelector(".atlas")?.scrollIntoView()
+    }
+  }, [selectedId, tab])
   const change = (s: Span) => {
     span(s)
-    select()
+    highlight(undefined)
+    set(undefined)
   }
   function download() {
     const csv = [
@@ -382,67 +553,78 @@ function Dashboard({ info }: { info: Overview }) {
   }
   const linked = { info, range, change, metric }
   return (
-    <main className={tab === 0 ? "explore" : ""}>
-      <nav>
-        <div className="brand">
-          <div className="mark">
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+    <main className={expanded ? "expanded" : ""}>
+      <a className="skip" href="#analysis">
+        Skip to analysis
+      </a>
+      <nav aria-label="Main">
+        <div className="brand" translate="no">
+          <img src="/mark.svg" alt="" width="36" height="36" />
           Signal Atlas
         </div>
         <div className="tabs">
           {["Explorer", "Patterns", "Forecast"].map((v, i) => {
             const Icon = [MapIcon, ChartColumn, ChartNoAxesCombined][i]
             return (
-              <button
+              <a
                 key={v}
-                onClick={() => view(i)}
+                href={url(i)}
                 aria-current={tab === i ? "page" : undefined}
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault()
+                    navigate(i)
+                  }
+                }}
               >
                 <Icon />
                 {v}
-              </button>
+              </a>
             )
           })}
         </div>
         <div className="actions">
           <Notes info={info} />
-          {tab === 0 && (
+          {tab !== 2 ? (
             <button
               className="export"
               title="Export all zones for these dates"
-              onClick={download}
+              aria-label="Export CSV"
               disabled={!cells.length}
+              onClick={download}
             >
               <Download />
               <span>Export CSV</span>
             </button>
+          ) : (
+            <div id="weekly-export" />
           )}
         </div>
       </nav>
-      {tab === 0 ? (
-        <div className="workspace">
-          <Atlas
-            {...{ cells, metric, res, selected, select, segment }}
-            loading={!data && !error}
-            setMetric={(v) => {
-              metricSet(v)
-              select()
-            }}
-            setRes={(r) => {
-              level(r)
-              select()
-            }}
-          />
-          <aside key={selected?.[0] || "all"}>
-            {error ? (
-              <div className="summary">{error}</div>
-            ) : selected ? (
+      {tab === 2 ? (
+        <Forecast
+          filters={forecast}
+          update={setForecast}
+          inspect={(id, window, m) => {
+            change(window)
+            metricSet(m)
+            level(5)
+            pick(id || undefined)
+            navigate(0)
+          }}
+        />
+      ) : (
+        <div
+          className={
+            "workspace " +
+            (tab === 1 ? "patterns" : selectedId ? "inspecting" : "explorer")
+          }
+        >
+          <aside key={tab === 0 && selectedId ? selectedId : "all"}>
+            {tab === 0 && selectedId ? (
               <Inspector
+                id={selectedId}
+                message={error || (!data ? "Loading zone…" : undefined)}
                 cell={selected}
                 params={params}
                 close={() => select()}
@@ -450,27 +632,79 @@ function Dashboard({ info }: { info: Overview }) {
                 set={set}
               />
             ) : (
-              <Summary
-                {...{ info, range, cells, select, metric }}
-                loading={!data}
-              />
+              <>
+                <Summary
+                  {...{ info, range, cells, select, metric, setMetric }}
+                  patterns={tab === 1}
+                  error={error}
+                  preview={highlight}
+                  loading={!data && !error}
+                />
+                {tab === 1 && error && <p role="alert">{error}</p>}
+                {tab === 1 && (
+                  <section className="anomalies">
+                    <h2>Unusual days</h2>
+                    <p>
+                      Isolation Forest ranks all reports by volume, duration,
+                      GPS flags and weekday. Higher scores mean more unusual
+                      activity.
+                    </p>
+                    <div className="row headings">
+                      <span>Report date</span>
+                      <span>Score</span>
+                    </div>
+                    {info.days
+                      .filter((d) => d[4])
+                      .sort((a, b) => b[5] - a[5])
+                      .map((d) => (
+                        <button
+                          key={d[0]}
+                          aria-pressed={range[0] === d[0] && range[1] === d[0]}
+                          onClick={() => change([d[0], d[0]])}
+                        >
+                          {label(d[0], true)}
+                          <span>
+                            {format(value(d[metric], metric))}{" "}
+                            {metrics[metric].toLowerCase()}
+                          </span>
+                          <strong>{d[5].toFixed(3)}</strong>
+                          <ChevronRight />
+                        </button>
+                      ))}
+                  </section>
+                )}
+              </>
             )}
           </aside>
+          <div className="stage" id="analysis" tabIndex={-1}>
+            {tab === 1 ? (
+              <Patterns {...linked} />
+            ) : (
+              <Atlas
+                {...{
+                  cells,
+                  metric,
+                  res,
+                  selectedId,
+                  error,
+                  select,
+                  segment,
+                  preview,
+                  setMetric,
+                  expanded,
+                  expand,
+                }}
+                loading={!data && !error}
+                setRes={(r) => {
+                  level(r)
+                  select()
+                }}
+              />
+            )}
+            <Timeline {...linked} inspecting={tab === 0 && !!selectedId} />
+          </div>
         </div>
-      ) : tab === 1 ? (
-        <Patterns {...linked} />
-      ) : (
-        <Forecast
-          inspect={(id, window, m) => {
-            change(window)
-            metricSet(m)
-            level(5)
-            pick(id)
-            view(0)
-          }}
-        />
       )}
-      {tab !== 2 && <Timeline {...linked} />}
     </main>
   )
 }
@@ -478,7 +712,7 @@ function App() {
   const { data, error } = useData<Overview>("/api/overview")
   if (!data)
     return (
-      <div className="splash">
+      <div className="splash" role="status">
         {error ? <TriangleAlert /> : <Activity />}
         {error || "Loading Signal Atlas…"}
       </div>

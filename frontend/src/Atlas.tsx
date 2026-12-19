@@ -13,7 +13,11 @@ import {
   Minus,
   LocateFixed,
   Box,
-  Layers,
+  Search,
+  Maximize,
+  Minimize,
+  MapPin,
+  X,
   ChevronDown,
   Hexagon,
   Info,
@@ -29,6 +33,9 @@ import {
   metrics,
   nearest,
   palette,
+  band,
+  strength,
+  noEvents,
   compact,
 } from "./data"
 
@@ -40,8 +47,13 @@ const colors = palette.map(
       .match(/../g)!
       .map((v) => parseInt(v, 16)) as unknown as Color,
 )
-const home: [number, number, number, number] = [-2.8, 31, 9.4, 38.3]
+const home: [number, number, number, number] = [-2.45, 31.4, 9.15, 38.65]
 type City = { name: string; position: [number, number]; major: boolean }
+function inset(el: HTMLElement | null) {
+  return el && el.clientWidth < 640
+    ? { left: 14, right: 68, top: 48, bottom: 85 }
+    : 15
+}
 function labels(map: LibreMap) {
   const shown: City[] = [],
     screen: number[][] = []
@@ -49,12 +61,12 @@ function labels(map: LibreMap) {
   for (const [name, x, y, p] of places) {
     const position: [number, number] = [+x, +y]
     const point = map.project(position)
-    if (point.x < 42 || point.y < 25 || point.x > w - 42 || point.y > h - 18)
+    if (point.x < 42 || point.y < 25 || point.x > w - 42 || point.y > h - 24)
       continue
     if (
-      (point.x < 340 && point.y < 95) ||
-      (point.x > w - 102 && point.y < 270) ||
-      (point.x < 380 && point.y > h - 95)
+      (point.x < 420 && point.y < 82) ||
+      (point.x > w - 98 && point.y < 315) ||
+      (point.x < 405 && point.y > h - 90)
     )
       continue
     if (
@@ -88,7 +100,7 @@ async function roads(map: LibreMap, signal: AbortSignal) {
           ...l,
           paint: {
             ...l.paint,
-            "line-color": l.id.startsWith("boundary") ? "#52617a" : "#394962",
+            "line-color": l.id.startsWith("boundary") ? "#52617a" : "#424759",
             "line-opacity": 0.65,
           },
         })
@@ -102,25 +114,85 @@ export function Atlas({
   cells,
   metric,
   setMetric,
+  preview,
+  expanded,
+  expand,
   res,
   setRes,
-  selected,
+  selectedId,
   select,
   segment,
+  error,
   loading,
 }: {
   cells: Cell[]
   metric: Metric
-  setMetric: (v: Metric) => void
+  setMetric: (m: Metric) => void
+  preview?: string
+  expanded: boolean
+  expand: (v: boolean) => void
   res: number
   setRes: (v: number) => void
-  selected?: Cell
+  selectedId?: string
+  error?: string
   select: (c?: Cell) => void
   segment?: Segment
   loading: boolean
 }) {
   const container = useRef<HTMLDivElement>(null),
     ref = useRef<LibreMap | null>(null)
+  const priorView = useRef<{ center: [number, number]; zoom: number } | null>(
+    null,
+  )
+  const [query, search] = useState("")
+  const input = useRef<HTMLInputElement>(null)
+  const normalize = (v: string) =>
+    v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim()
+  const term = normalize(query)
+  const matches = term
+    ? places
+        .filter(
+          ([name, , , , country]) =>
+            country === "DZ" && normalize(String(name)).includes(term),
+        )
+        .sort(
+          (a, b) =>
+            Number(normalize(String(b[0])).startsWith(term)) -
+            Number(normalize(String(a[0])).startsWith(term)),
+        )
+        .slice(0, 5)
+    : []
+  const match =
+    term.length === 15 ? cells.find((c) => term === c[0]) : undefined
+  function locate(n = 0) {
+    if (match) select(match)
+    else if (matches[n]) {
+      priorView.current = null
+      select()
+      ref.current?.easeTo({
+        center: [+matches[n][1], +matches[n][2]],
+        zoom: res + 3.5,
+      })
+    } else return
+    search("")
+    input.current?.blur()
+  }
+  useEffect(() => {
+    const focus = (e: KeyboardEvent) => {
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !document.querySelector("dialog[open]") &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        e.preventDefault()
+        input.current?.focus()
+      }
+    }
+    document.addEventListener("keydown", focus)
+    return () => document.removeEventListener("keydown", focus)
+  }, [])
   const [overlay, setOverlay] = useState<MapboxOverlay>()
   const [cities, setCities] = useState<City[]>([])
   const [pitch, setPitch] = useState(false)
@@ -134,7 +206,7 @@ export function Atlas({
       map = new LibreMap({
         container: container.current!,
         bounds: home,
-        fitBoundsOptions: { padding: 15 },
+        fitBoundsOptions: { padding: inset(container.current) },
         minZoom: 3,
         maxZoom: 16,
         attributionControl: false,
@@ -147,19 +219,19 @@ export function Atlas({
             {
               id: "sea",
               type: "background",
-              paint: { "background-color": "#091522" },
+              paint: { "background-color": "#0c1020" },
             },
             {
               id: "land",
               type: "fill",
               source: "land",
-              paint: { "fill-color": "#1d2d43" },
+              paint: { "fill-color": "#202537" },
             },
             {
               id: "borders",
               type: "line",
               source: "land",
-              paint: { "line-color": "#51637a", "line-width": 1.15 },
+              paint: { "line-color": "#49526a", "line-width": 1.15 },
             },
           ],
         },
@@ -191,14 +263,23 @@ export function Atlas({
   }, [])
   useEffect(() => {
     const map = ref.current
-    if (!map || !selected) return
-    const [y, x] = cellToLatLng(selected[0])
+    if (!map) return
+    if (!selectedId) {
+      if (priorView.current) map.easeTo({ ...priorView.current, duration: 450 })
+      priorView.current = null
+      return
+    }
+    priorView.current ??= {
+      center: map.getCenter().toArray(),
+      zoom: map.getZoom(),
+    }
+    const [y, x] = cellToLatLng(selectedId)
     map.easeTo({
       center: [x, y],
       zoom: Math.max(map.getZoom(), res + 3.2),
       duration: 550,
     })
-  }, [selected, res])
+  }, [selectedId, res])
   useEffect(() => {
     const map = ref.current
     if (!map || !segment) return
@@ -223,7 +304,7 @@ export function Atlas({
   }, [segment, res])
   useEffect(() => {
     setHover(undefined)
-    const strength = (c: Cell) => Math.log1p(c[metric]) / Math.log1p(max)
+    const [py, px] = preview ? cellToLatLng(preview) : [0, 0]
     const points: [number, number][] = []
     if (segment) {
       if (!segment.fallback) points.push([segment.x0!, segment.y0!])
@@ -236,14 +317,15 @@ export function Atlas({
           id: "events",
           data: cells,
           getHexagon: (c) => c[0],
-          coverage: 0.87,
+          coverage: 0.85,
           getFillColor: (c) =>
-            c[0] === selected?.[0]
+            c[0] === selectedId
               ? [255, 255, 255]
               : c[metric] === 0
                 ? [100, 118, 142]
-                : colors[Math.min(5, Math.floor(strength(c) * 6))],
-          getElevation: (c) => (strength(c) * 35000) / Math.pow(2, res - 5),
+                : colors[band(c[metric], max)],
+          getElevation: (c) =>
+            (strength(c[metric], max) * 35000) / Math.pow(2, res - 5),
           extruded: pitch,
           opacity: segment ? 0.45 : 0.96,
           pickable: true,
@@ -253,11 +335,37 @@ export function Atlas({
             if (object) select(object)
           },
           onHover: ({ object, x, y }) =>
-            setHover(object ? { x, y, c: object } : undefined),
+            setHover(
+              object
+                ? {
+                    x: Math.max(
+                      4,
+                      Math.min(
+                        x + 12,
+                        (container.current?.clientWidth || 220) - 218,
+                      ),
+                    ),
+                    y: Math.max(4, y - 112),
+                    c: object,
+                  }
+                : undefined,
+            ),
           updateTriggers: {
-            getFillColor: [metric, max, selected?.[0]],
+            getFillColor: [metric, max, selectedId],
             getElevation: [metric, max, res],
           },
+        }),
+        new H3HexagonLayer<string>({
+          id: "selected-boundary",
+          data:
+            selectedId && !cells.some((c) => c[0] === selectedId)
+              ? [selectedId]
+              : [],
+          getHexagon: (id) => id,
+          filled: false,
+          stroked: true,
+          getLineColor: [240, 238, 255],
+          lineWidthMinPixels: 2,
         }),
         new TextLayer<City>({
           id: "cities",
@@ -265,17 +373,26 @@ export function Atlas({
           data: cities,
           getPosition: (d) => d.position,
           getText: (d) => d.name,
-          getColor: [239, 245, 255],
-          getSize: (d) => (d.major ? 15 : 13),
-          background: true,
-          getBackgroundColor: [10, 21, 34, 165],
-          backgroundPadding: [4, 2],
+          getColor: (d) => (d.major ? [255, 255, 255] : [217, 221, 240]),
+          getSize: (d) => (d.major ? 16 : 12),
           getPixelOffset: [0, -14],
           fontFamily: "Arial",
           fontWeight: 600,
           fontSettings: { sdf: true },
-          outlineWidth: 4,
+          outlineWidth: 6,
           outlineColor: [10, 21, 34, 250],
+        }),
+        new ScatterplotLayer({
+          id: "locator",
+          data: preview ? [[px, py] as [number, number]] : [],
+          getPosition: (d) => d,
+          getRadius: 15,
+          radiusUnits: "pixels",
+          filled: false,
+          stroked: true,
+          getLineWidth: 2.5,
+          lineWidthUnits: "pixels",
+          getLineColor: [255, 255, 255],
         }),
         new PathLayer({
           id: "segment",
@@ -303,16 +420,18 @@ export function Atlas({
     max,
     pitch,
     res,
-    selected,
+    selectedId,
     segment,
     cities,
+    preview,
     select,
   ])
   function reset(all = false) {
+    priorView.current = null
     setPitch(false)
     select()
     ref.current?.fitBounds(all ? [-9, 18, 13, 38] : home, {
-      padding: 15,
+      padding: inset(container.current),
       pitch: 0,
       bearing: 0,
     })
@@ -320,22 +439,79 @@ export function Atlas({
   return (
     <section className="atlas" aria-label="Map of logged events">
       <div className="absolute inset-0" ref={container} />
-      <div className="mapFilters flex">
-        <label>
-          <Layers />
-          <select
-            aria-label="Map metric"
-            value={metric}
-            onChange={(e) => setMetric(+e.target.value as Metric)}
-          >
-            {metrics.slice(1).map((v, i) => (
-              <option key={v} value={i + 1}>
-                {v}
-              </option>
-            ))}
-          </select>
-          <ChevronDown />
-        </label>
+
+      <div className="mapFilters">
+        <form
+          className="search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            locate()
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) search("")
+          }}
+        >
+          <Search />
+          <input
+            ref={input}
+            value={query}
+            aria-label="Find town or H3 zone"
+            placeholder="Find town or H3 zone…"
+            name="place"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                search("")
+                input.current?.blur()
+                e.stopPropagation()
+              }
+            }}
+          />
+          {query ? (
+            <button
+              aria-label="Clear search"
+              type="button"
+              onClick={() => {
+                search("")
+                input.current?.focus()
+              }}
+            >
+              <X />
+            </button>
+          ) : (
+            <kbd>/</kbd>
+          )}
+          {term && (
+            <div className="results">
+              {match ? (
+                <button type="submit">
+                  <Hexagon />
+                  {nearest(match[0])}
+                </button>
+              ) : matches.length ? (
+                matches.map(([name, x, y], i) => (
+                  <button
+                    key={String(name) + x + y}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => locate(i)}
+                  >
+                    <MapPin />
+                    {name}
+                    <small>
+                      {Number(y).toFixed(2)}°, {Number(x).toFixed(2)}°
+                    </small>
+                  </button>
+                ))
+              ) : (
+                <p role="status">No town or visible zone found.</p>
+              )}
+            </div>
+          )}
+        </form>
         <label>
           <Hexagon />
           <select
@@ -352,50 +528,73 @@ export function Atlas({
           <ChevronDown />
         </label>
       </div>
-      <div className="mapTools">
-        <button title="Zoom in" onClick={() => ref.current?.zoomIn()}>
-          <Plus />
-        </button>
-        <button title="Zoom out" onClick={() => ref.current?.zoomOut()}>
-          <Minus />
-        </button>
-        <button title="Reset view" onClick={() => reset()}>
-          <LocateFixed />
-        </button>
-        <button title="Show full region" onClick={() => reset(true)}>
-          <Globe2 />
-        </button>
+      <div className="mapTools" role="group" aria-label="Map controls">
         <button
-          title="Toggle 3D"
-          className={pitch ? "active" : ""}
-          onClick={() => {
-            ref.current?.easeTo({ pitch: pitch ? 0 : 48 })
-            setPitch(!pitch)
-          }}
+          aria-label={expanded ? "Exit full map" : "Expand map"}
+          title={expanded ? "Exit full map" : "Expand map"}
+          aria-pressed={expanded}
+          onClick={() => expand(!expanded)}
         >
-          <Box />
+          {expanded ? <Minimize /> : <Maximize />}
         </button>
+        <div>
+          <button
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() => ref.current?.zoomIn()}
+          >
+            <Plus />
+          </button>
+          <button
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() => ref.current?.zoomOut()}
+          >
+            <Minus />
+          </button>
+        </div>
+        <div>
+          <button
+            aria-label="Reset view"
+            title="Reset view"
+            onClick={() => reset()}
+          >
+            <LocateFixed />
+          </button>
+          <button
+            aria-label="Show full region"
+            title="Show full region"
+            onClick={() => reset(true)}
+          >
+            <Globe2 />
+          </button>
+          <button
+            aria-label="Toggle 3D"
+            title="Toggle 3D"
+            aria-pressed={pitch}
+            className={pitch ? "active" : ""}
+            onClick={() => {
+              ref.current?.easeTo({ pitch: pitch ? 0 : 48 })
+              setPitch(!pitch)
+            }}
+          >
+            <Box />
+          </button>
+        </div>
       </div>
-      {(failed || loading || !cells.length) && (
-        <div className="notice">
+      {(failed || error || loading || !cells.length) && (
+        <div className="notice" role="status">
           {failed
             ? "Enable WebGL 2 to view the map"
-            : loading
-              ? "Loading zones…"
-              : "No Logged Events (Unobserved or ≥30% Signal)"}
+            : error
+              ? "Zone data unavailable. Reload to retry."
+              : loading
+                ? "Loading zones…"
+                : noEvents}
         </div>
       )}
       {hover && (
-        <div
-          className="tip"
-          style={{
-            left: Math.max(
-              4,
-              Math.min(hover.x + 12, container.current!.clientWidth - 204),
-            ),
-            top: Math.max(4, hover.y - 112),
-          }}
-        >
+        <div className="tip" style={{ left: hover.x, top: hover.y }}>
           <b>Near {nearest(hover.c[0])}</b>
           <br />
           {format(hover.c[1])} starts · {format(hover.c[2] / 3600)} h<br />
@@ -404,27 +603,43 @@ export function Atlas({
           Select to see events
         </div>
       )}
-      <div className="mapKey">
-        <div className="flex items-center gap-3">
-          <strong>{metrics[metric]}</strong> {metric === 2 ? "1s" : "1"}
-          <div className="swatches">
-            {palette.map((p) => (
-              <i key={p} style={{ background: p }} />
-            ))}
+      {!error && (
+        <div className="mapKey">
+          <div className="keyScale">
+            <label className="layerPick">
+              <select
+                aria-label="Map metric"
+                value={metric}
+                onChange={(e) => setMetric(+e.target.value as Metric)}
+              >
+                {metrics.slice(1).map((name, i) => (
+                  <option key={name} value={i + 1}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown />
+            </label>
+            {cells[0]?.[metric] ? (metric === 2 ? "1s" : "1") : "0"}
+            <div className="swatches" aria-label="Log scale">
+              {palette.map((p) => (
+                <i key={p} style={{ background: p }} />
+              ))}
+            </div>
+            {compact(value(cells[0]?.[metric] ?? 0, metric))}
+            <span>Log scale</span>
           </div>
-          {compact(value(cells[0]?.[metric] ?? 0, metric))}
-          <span>Log scale</span>
-        </div>
-        {cells.some((c) => c[metric] === 0) && (
+          {cells.some((c) => c[metric] === 0) && (
+            <div className="bias">
+              Grey zones have events but no {metrics[metric].toLowerCase()}.
+            </div>
+          )}
           <div className="bias">
-            Grey zones have events but no {metrics[metric].toLowerCase()}.
+            <Info />
+            {noEvents}
           </div>
-        )}
-        <div className="bias">
-          <Info />
-          No Logged Events (Unobserved or ≥30% Signal)
         </div>
-      </div>
+      )}
       <div className="credit">
         Natural Earth · <a href="https://www.geonames.org/">GeoNames</a> · ©{" "}
         <a href="https://www.openstreetmap.org/copyright">OSM</a> · ©{" "}

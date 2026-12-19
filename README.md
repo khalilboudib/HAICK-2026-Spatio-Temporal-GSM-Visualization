@@ -37,11 +37,19 @@ For development run `.venv/bin/python -m uvicorn backend.main:app --reload` and 
 
 Date controls apply to Explorer and Patterns. Coordinates in the sidebar are cell centres. Each ranked row represents one cell, so a place name can recur. Panning changes the camera. Rankings, export and totals use the whole study area. The forecast always begins after the last reporting day. The daily timeline leaves file gaps blank. The hours KPI includes known carry-over from earlier intervals even during those gaps.
 
+## Working with the map
+
+Choose a fleet total or use the selector in the map legend to change the metric. Each hotspot row shows the ranked cell surrounded by its six neighbours. The small maps and the large map share the same log scale. Hover or focus a row to locate it, then open it to see the original events.
+
+Press `/` to find an Algerian town or enter an H3 ID at the current resolution. Use the expand control for a full map and Escape to return. Copy the browser URL to reopen a selection on a machine running this project. Links retain the view, dates, metric, resolution and selected cell. Forecast links also include the target, forecast day and zone.
+
+![Hourly comparison and reporting calendar for logged hours](docs/patterns.png)
+
 ## Reading the forecast
 
 ![Forecast review showing projected median low-signal duration and flagged zones](docs/forecast.png)
 
-The map covers recurring resolution-5 zones with event starts and completions on every day in the last 84 days. Blue-green circles show forecast values with a minimum size for selection. Orange circles mark potential surges. The size scale stays fixed across the seven forecast days for each metric. Use the list to disambiguate overlapping markers. The forecast map excludes zones without sufficient logs.
+The map covers recurring resolution-5 zones with event starts and completions on every day in the last 84 days. Lavender circles show forecast values with a minimum size for selection. Orange circles mark potential surges. The size scale stays fixed across the seven forecast days for each metric. Use the list to disambiguate overlapping markers. The forecast map excludes zones without sufficient logs.
 
 **Logged hours** sum the time all events intersect a day. **Median duration** measures a typical completed event in minutes. The fan chart compares three weeks of history to the forecast. **Inspect 84-day history** opens the selected cell and its longest intervals in Explorer, using the logged-hours layer for both duration targets. A GPS warning or change in route activity can motivate a data check before a field visit.
 
@@ -73,9 +81,11 @@ The review rule compares each prediction with eight prior matching weekdays. It 
 npm --prefix frontend run build
 ```
 
-With the two services running, run `npm --prefix frontend test`. Set `CHROME` to the Chrome or Chromium executable if it differs from `/usr/bin/google-chrome`. The Playwright test blocks external browser requests, clicks a mapped cell, brushes dates, checks a missing month, exercises inspection, resolution and metric controls, downloads a CSV and visits both analysis pages. Screenshots go to `/tmp/atlas-*.png`. A failed CARTO request is expected during this offline test.
+With the two services running, run `npm --prefix frontend test`. Set `CHROME` to the Chrome or Chromium executable if it differs from `/usr/bin/google-chrome`. The Playwright test blocks external browser requests, clicks a mapped cell, brushes dates, checks a missing month, exercises inspection, resolution and metric controls, downloads both CSVs, reloads a shared forecast and checks all three views at widths from 320 to 1360 pixels. Screenshots go to `/tmp/atlas-*.png`. A failed CARTO request is expected during this offline test.
 
 The benchmark times seven calls per case with the cell response cache cleared. It includes DuckDB execution, result conversion and serialization. It excludes HTTP, rendering and first browser load. On the development machine the tested medians were below 100 ms for the archive, a bounded week, a month and the busiest cell's intervals at each resolution. Other windows, cold disk and hardware can differ. Preload the dashboard before presenting because the mapping and chart libraries make the initial bundle large.
+
+The three screenshots in this guide come from the offline Chrome test against the supplied reports. The files use the home, patterns and forecast captures respectively.
 
 ## Cartography
 

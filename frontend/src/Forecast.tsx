@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { createPortal } from "react-dom"
+import { useEffect, useRef } from "react"
 import * as echarts from "echarts/core"
 import { ScatterChart } from "echarts/charts"
 import { GeoComponent } from "echarts/components"
@@ -28,17 +29,51 @@ const targets = {
   minutes: { name: "Median duration", unit: "min" },
 }
 type Target = keyof typeof targets
+type Filters = { target: string; day: number; region: string }
 
 export function Forecast({
   inspect,
+  filters,
+  update,
 }: {
+  filters: Filters
+  update: (v: Filters) => void
   inspect: (id: string, span: Span, metric: Metric) => void
 }) {
   const { data, error } = useData<Prediction>("/api/forecast")
-  const [id, set] = useState("")
-  const [target, choose] = useState<Target>("hours")
-  const [day, selectDay] = useState(0)
-  if (!data) return <div className="page">{error || "Loading forecast…"}</div>
+  const id =
+    data && Object.hasOwn(data.cells, filters.region) ? filters.region : ""
+  const target = Object.hasOwn(targets, filters.target)
+    ? (filters.target as Target)
+    : "hours"
+  const day =
+    Number.isInteger(filters.day) && filters.day >= 0 && filters.day < 7
+      ? filters.day
+      : 0
+  const set = (region: string) => update({ ...filters, region })
+  const list = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const rail = list.current
+    if (!rail || window.matchMedia("(max-width:840px)").matches) return
+    const row = rail.querySelector<HTMLElement>(
+      ".watchRows [aria-pressed=true]",
+    )
+    if (!row) rail.scrollTop = 0
+    else row.scrollIntoView({ block: "nearest" })
+  }, [id, day, target])
+  const stage = useRef<HTMLDivElement>(null)
+  function inspectZone(cell: string) {
+    set(cell)
+    if (window.matchMedia("(max-width: 840px)").matches)
+      stage.current?.scrollIntoView()
+    else stage.current?.scrollTo(0, 0)
+  }
+  if (!data)
+    return (
+      <div id="analysis" className="page" role="status">
+        {error || "Loading forecast…"}
+      </div>
+    )
   const { name, unit } = targets[target]
   const forecast = (r: Region) => (target === "starts" ? r : r[target])
   const regions = data.cells
@@ -151,244 +186,286 @@ export function Forecast({
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
   return (
-    <div className="page forecast">
-      <header>
-        <div>
-          <h1>Seven-day forecast</h1>
+    <div className="workspace forecast">
+      {createPortal(
+        <button
+          className="export"
+          aria-label="Export week"
+          onClick={exportWatch}
+        >
+          <Download />
+          <span>Export week</span>
+        </button>,
+        document.getElementById("weekly-export")!,
+      )}
+      <aside
+        ref={list}
+        className="watch"
+        tabIndex={-1}
+        aria-label="Zones to review"
+      >
+        <div className="watchHeader">
+          <h2>Zones to review</h2>
           <p>
-            We used fleet reports through {label(cutoff, true)} to forecast
-            low-signal events in {trends.length} zones.
+            {name} on {label(future[day], true)}. Surge flags appear first.
           </p>
+          <button
+            className="fleet"
+            aria-pressed={!id}
+            onClick={() => inspectZone("")}
+          >
+            Entire fleet{" "}
+            <strong>
+              {forecastNumber(forecast(data.fleet).prediction[day][1])} {unit}
+            </strong>
+          </button>
         </div>
-        <div className="targets">
-          {(Object.keys(targets) as Target[]).map((k) => (
+        <div className="watchRows">
+          {order.map((t) => (
             <button
-              key={k}
-              aria-pressed={k === target}
-              onClick={() => choose(k)}
+              key={t.cell}
+              aria-pressed={id === t.cell}
+              onClick={() => inspectZone(t.cell)}
             >
-              {targets[k].name}
+              <span>
+                {t.surge && (
+                  <TriangleAlert
+                    aria-label="Surge flag"
+                    className="warning inline"
+                  />
+                )}{" "}
+                {t.place}
+                <small>{t.cell}</small>
+              </span>
+              <span>
+                {forecastNumber(t.point)} {unit}
+                <small>
+                  {weekday} median {forecastNumber(t.reference)} {unit}
+                </small>
+              </span>
             </button>
           ))}
         </div>
-      </header>
-      <div className="forecastDays">
-        {future.map((d, i) => (
-          <button key={d} aria-pressed={day === i} onClick={() => selectDay(i)}>
-            <strong>{label(d)}</strong>
-            <span className={alerts[i] ? "warning" : ""}>
-              {alerts[i]
-                ? alerts[i] +
-                  (alerts[i] === 1 ? " zone flagged" : " zones flagged")
-                : "No surge flags"}
-            </span>
+      </aside>
+      <div className="projections" id="analysis" tabIndex={-1} ref={stage}>
+        <header>
+          <div>
+            <h1>Seven-day forecast</h1>
+            <p>
+              {trends.length} zones · Fleet reports through{" "}
+              {label(cutoff, true)}
+            </p>
+          </div>
+          <button
+            className="jump"
+            onClick={() => {
+              list.current?.focus()
+              list.current?.scrollIntoView()
+            }}
+          >
+            Review zones <ArrowRight />
           </button>
-        ))}
-      </div>
-      <div className="split outlook">
-        <div className="paper zoneMap">
-          <div className="row">
-            <h2>
-              {name} · {label(future[day], true)}
-            </h2>
-            <span>H3 level 5</span>
-          </div>
-          <Chart
-            options={{
-              geo: {
-                map: "study",
-                boundingCoords: [
-                  [-10, 39],
-                  [13, 18],
-                ],
-                aspectScale: 0.85,
-                roam: true,
-                scaleLimit: { min: 1, max: 15 },
-                silent: true,
-                layoutCenter: ["50%", "55%"],
-                layoutSize: "88%",
-                itemStyle: {
-                  areaColor: "#24374f",
-                  borderColor: "#687f97",
-                  borderWidth: 1,
-                },
-                emphasis: { disabled: true },
-              },
-              tooltip: {
-                confine: true,
-                renderMode: "richText",
-                formatter: (e: { dataIndex: number }) => {
-                  const t = trends[e.dataIndex]
-                  return (
-                    "Near " +
-                    t.place +
-                    " · " +
-                    forecastNumber(t.point) +
-                    " " +
-                    unit +
-                    "\n" +
-                    t.cell
-                  )
-                },
-              },
-              series: [
-                {
-                  type: "scatter",
-                  coordinateSystem: "geo",
-                  data: trends.map((t) => ({
-                    name: t.place,
-                    value: [t.lon, t.lat, t.point],
-                    symbolSize: Math.max(8, 30 * Math.sqrt(t.point / max)),
-                    itemStyle: {
-                      color: t.surge ? "#ff9d36" : "#44d6cf",
-                      opacity: 0.94,
-                      borderColor: t.cell === id ? "white" : "#092639",
-                      borderWidth: t.cell === id ? 3 : 1,
-                    },
-                    label: {
-                      show: t.cell === (id || order[0]?.cell),
-                      position: "top",
-                      color: "white",
-                      backgroundColor: "#122237da",
-                      borderRadius: 3,
-                      padding: [3, 5],
-                      formatter: "{b}",
-                    },
-                  })),
-                  labelLayout: { hideOverlap: true },
-                },
-              ],
-            }}
-            onClick={(e) => {
-              if (trends[e.dataIndex]) set(trends[e.dataIndex].cell)
-            }}
-          />
-          <div className="mapCaption">
-            <span>Larger circles show higher forecasts.</span>
-            <span>Orange marks a surge flag.</span> Natural Earth
-          </div>
-        </div>
-        <div className="paper watch">
-          <div className="row">
-            <h2>Zones to review</h2>
-            <button className="back" onClick={exportWatch}>
-              <Download /> Export week
-            </button>
-          </div>
-          <p>
-            Flagged zones appear first. Select a zone to see its forecast below.
-          </p>
-          <div className="watchRows">
-            {order.map((t) => (
+          <div className="targets">
+            {(Object.keys(targets) as Target[]).map((k) => (
               <button
-                key={t.cell}
-                aria-pressed={id === t.cell}
-                onClick={() => set(t.cell)}
+                key={k}
+                aria-pressed={k === target}
+                onClick={() => update({ ...filters, target: k })}
               >
-                <span>
-                  {t.surge && <TriangleAlert className="warning inline" />}{" "}
-                  {t.place}
-                  <small>{t.cell}</small>
-                </span>
-                <span>
-                  {forecastNumber(t.point)} {unit}
-                  <small>
-                    {weekday} median {forecastNumber(t.reference)} {unit}
-                  </small>
-                </span>
+                {targets[k].name}
               </button>
             ))}
           </div>
+        </header>
+        <div className="forecastDays">
+          {future.map((d, i) => (
+            <button
+              key={d}
+              aria-pressed={day === i}
+              onClick={() => update({ ...filters, day: i })}
+            >
+              <strong>{label(d)}</strong>
+              <span className={alerts[i] ? "warning" : ""}>
+                {alerts[i]
+                  ? alerts[i] + (alerts[i] === 1 ? " flag" : " flags")
+                  : "No flags"}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="split outlook">
+          <div className="paper zoneMap">
+            <div className="row">
+              <h2>
+                {name} · {label(future[day], true)}
+              </h2>
+              <span>H3 level 5</span>
+            </div>
+            <Chart
+              options={{
+                geo: {
+                  map: "study",
+                  boundingCoords: [
+                    [-10, 39],
+                    [13, 18],
+                  ],
+                  aspectScale: 0.85,
+                  roam: true,
+                  scaleLimit: { min: 1, max: 15 },
+                  silent: true,
+                  layoutCenter: ["50%", "55%"],
+                  layoutSize: "88%",
+                  itemStyle: {
+                    areaColor: "#292e43",
+                    borderColor: "#626c89",
+                    borderWidth: 1,
+                  },
+                  emphasis: { disabled: true },
+                },
+                tooltip: {
+                  confine: true,
+                  renderMode: "richText",
+                  formatter: (e: { dataIndex: number }) => {
+                    const t = trends[e.dataIndex]
+                    return (
+                      "Near " +
+                      t.place +
+                      " · " +
+                      forecastNumber(t.point) +
+                      " " +
+                      unit +
+                      "\n" +
+                      t.cell
+                    )
+                  },
+                },
+                series: [
+                  {
+                    type: "scatter",
+                    coordinateSystem: "geo",
+                    data: trends.map((t) => ({
+                      name: t.place,
+                      value: [t.lon, t.lat, t.point],
+                      symbolSize: Math.max(8, 30 * Math.sqrt(t.point / max)),
+                      itemStyle: {
+                        color: t.surge ? "#ffad5e" : "#b9acff",
+                        opacity: 0.94,
+                        borderColor: t.cell === id ? "white" : "#092639",
+                        borderWidth: t.cell === id ? 3 : 1,
+                      },
+                      label: {
+                        show: t.cell === (id || order[0]?.cell),
+                        position: "top",
+                        color: "white",
+                        backgroundColor: "#122237da",
+                        borderRadius: 3,
+                        padding: [3, 5],
+                        formatter: "{b}",
+                      },
+                    })),
+                    labelLayout: { hideOverlap: true },
+                  },
+                ],
+              }}
+              onClick={(e) => {
+                if (trends[e.dataIndex]) inspectZone(trends[e.dataIndex].cell)
+              }}
+            />
+            <div className="mapCaption">
+              <span>Larger circles mean higher forecasts.</span>
+              <span>Orange marks surge flags.</span> Natural Earth
+            </div>
+          </div>
+          <div className="paper review" aria-live="polite">
+            <div className="row">
+              <select
+                value={id}
+                aria-label="Forecast region"
+                onChange={(e) => set(e.target.value)}
+              >
+                <option value="">Entire fleet</option>
+                {options.map((t) => (
+                  <option value={t.cell} key={t.cell}>
+                    {t.place} · {t.cell}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="back"
+                onClick={() =>
+                  inspect(
+                    id,
+                    [shift(cutoff, 1 - data.supportDays), cutoff],
+                    target === "starts" ? 1 : 2,
+                  )
+                }
+              >
+                Inspect {data.supportDays}-day history <ArrowRight />
+              </button>
+            </div>
+            <div className="scores">
+              <div>
+                {label(future[day], true)}
+                <b>
+                  {forecastNumber(point)} {unit}
+                </b>
+              </div>
+              <div>
+                Forecast range
+                <b>
+                  {forecastNumber(lo)} to {forecastNumber(hi)} {unit}
+                </b>
+              </div>
+              <div>
+                {weekday} median
+                <b>
+                  {forecastNumber(usual)} {unit}
+                </b>
+              </div>
+            </div>
+            <p>
+              {format(region.starts)} starts in {data.supportDays} days ·{" "}
+              {format((100 * region.flags) / region.starts)}% with GPS flags
+            </p>
+            <p>
+              {target === "minutes"
+                ? "We group events by the day they ended. Their median duration cannot tell us how long a network outage lasted."
+                : target === "hours"
+                  ? "We add up the time each event lasts that day. Overlapping events can push the total above 24 hours."
+                  : "One tracker can report several events. Busier routes may have more starts."}
+            </p>
+            <p>
+              <strong className={model.surge[day] ? "warning" : ""}>
+                {model.surge[day]
+                  ? "Surge flag. Check the reports and repeat the drive."
+                  : "No surge flag."}
+              </strong>{" "}
+              {change === 0
+                ? "The forecast matches the median"
+                : `The forecast is ${forecastNumber(Math.abs(change))} ${unit} ${change > 0 ? "above" : "below"} the median`}{" "}
+              for the last eight {weekday}s. We flag increases of at least 25%
+              that also exceed the model's mean absolute error of {model.mae}{" "}
+              {unit}.
+            </p>
+          </div>
+        </div>
+        <ForecastDetail {...{ model, title, unit, day }} dates={data.dates} />{" "}
+        <div className="biasPanel">
+          <h2>Why some zones have no forecast</h2>
+          <p>
+            A blank zone may still have logged events. We only forecast zones
+            with event starts and completions on each of the last{" "}
+            {data.supportDays} days. The {trends.length} qualifying zones
+            account for {format(100 * support)}% of mapped starts during that
+            period.
+          </p>
+          <small>
+            In Explorer, the label "No Logged Events (Unobserved or ≥30%
+            Signal)" means the fleet recorded no events there for the selected
+            dates.
+          </small>
         </div>
       </div>
-      <div className="biasPanel">
-        <b>Why some zones have no forecast</b>
-        <p>
-          A blank zone may still have logged events. We only forecast zones with
-          event starts and completions on each of the last {data.supportDays}{" "}
-          days. The {trends.length} qualifying zones account for{" "}
-          {format(100 * support)}% of mapped starts during that period.
-        </p>
-        <small>
-          In Explorer, the label "No Logged Events (Unobserved or ≥30% Signal)"
-          means the fleet recorded no events there for the selected dates.
-        </small>
-      </div>
-      <div className="paper review">
-        <div className="row">
-          <select
-            value={id}
-            aria-label="Forecast region"
-            onChange={(e) => set(e.target.value)}
-          >
-            <option value="">Entire fleet</option>
-            {options.map((t) => (
-              <option value={t.cell} key={t.cell}>
-                Near {t.place} · {t.cell}
-              </option>
-            ))}
-          </select>
-          <button
-            className="back"
-            onClick={() =>
-              inspect(
-                id,
-                [shift(cutoff, 1 - data.supportDays), cutoff],
-                target === "starts" ? 1 : 2,
-              )
-            }
-          >
-            Inspect {data.supportDays}-day history <ArrowRight />
-          </button>
-        </div>
-        <div className="scores">
-          <div>
-            {label(future[day], true)}
-            <b>
-              {forecastNumber(point)} {unit}
-            </b>
-          </div>
-          <div>
-            Forecast range
-            <b>
-              {forecastNumber(lo)} to {forecastNumber(hi)} {unit}
-            </b>
-          </div>
-          <div>
-            {weekday} median
-            <b>
-              {forecastNumber(usual)} {unit}
-            </b>
-          </div>
-          <div>
-            Starts in {data.supportDays} days<b>{format(region.starts)}</b>
-          </div>
-          <div>
-            Starts with GPS flags
-            <b>{format((100 * region.flags) / region.starts)}%</b>
-          </div>
-        </div>
-        <p>
-          {target === "minutes"
-            ? "We group events by the day they ended. Their median duration cannot tell us how long a network outage lasted."
-            : target === "hours"
-              ? "We add up the time each event lasts that day. Overlapping events can push the total above 24 hours."
-              : "One vehicle can trigger several events. Busier routes may have more starts."}
-        </p>
-        <p>
-          <strong className={model.surge[day] ? "warning" : ""}>
-            {model.surge[day]
-              ? "Surge flag. Check the reports and repeat the drive before escalating."
-              : "No surge flag."}
-          </strong>{" "}
-          {change === 0
-            ? "The forecast matches the median"
-            : `The forecast is ${forecastNumber(Math.abs(change))} ${unit} ${change > 0 ? "above" : "below"} the median`}{" "}
-          for the last eight {weekday}s. We flag increases of at least 25% that
-          also exceed the model's mean absolute error of {model.mae} {unit}.
-        </p>
-      </div>
-      <ForecastDetail {...{ model, title, unit, day }} dates={data.dates} />
     </div>
   )
 }

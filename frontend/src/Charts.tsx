@@ -14,6 +14,7 @@ import {
   Pause,
   CalendarDays,
   ChevronRight,
+  ChevronLeft,
   ChartNoAxesCombined,
 } from "lucide-react"
 import {
@@ -43,17 +44,17 @@ echarts.use([
   VisualMapComponent,
   CanvasRenderer,
 ])
-const teal = "#008f80",
+const iris = "#b4a4ff",
   axis = {
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: "#67768b", fontSize: 11 },
+    axisLabel: { color: "#a7aec6", fontSize: 11 },
   },
   yAxis = {
     ...axis,
     type: "value",
     axisLabel: { ...axis.axisLabel, formatter: compact },
-    splitLine: { lineStyle: { color: "#e9eef3" } },
+    splitLine: { lineStyle: { color: "#2b3041" } },
   }
 const grid = { left: 52, right: 20, top: 18, bottom: 34 }
 const tooltip = {
@@ -73,7 +74,14 @@ export function Chart({
 }) {
   const el = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const chart = echarts.init(el.current!)
+    const chart = echarts.init(el.current!, {
+      legend: { textStyle: { color: "#d4d8ed" } },
+      tooltip: {
+        backgroundColor: "#191d2d",
+        textStyle: { color: "#f7f8ff" },
+        borderColor: "#424861",
+      },
+    })
     chart.setOption({
       animation: false,
       textStyle: { fontFamily: "Inter Variable, sans-serif" },
@@ -96,7 +104,13 @@ type Linked = {
   change: (s: Span) => void
   metric: Metric
 }
-export function Timeline({ info, range, change, metric }: Linked) {
+export function Timeline({
+  info,
+  range,
+  change,
+  metric,
+  inspecting,
+}: Linked & { inspecting: boolean }) {
   const [playing, play] = useState(false)
   const first = info.days[0][0],
     last = info.days.at(-1)![0]
@@ -129,7 +143,7 @@ export function Timeline({ info, range, change, metric }: Linked) {
       day
         ? {
             value: value(day[metric], metric),
-            itemStyle: day[4] ? { color: "#dc812b" } : undefined,
+            itemStyle: day[4] ? { color: "#ffb36f" } : undefined,
           }
         : null,
     )
@@ -150,18 +164,27 @@ export function Timeline({ info, range, change, metric }: Linked) {
       dataZoom: [
         {
           type: "slider",
-          height: 22,
+          height: 23,
+          dataBackground: {
+            lineStyle: { color: "#b6bbd4" },
+            areaStyle: { color: "#657192" },
+          },
+          selectedDataBackground: {
+            lineStyle: { color: iris },
+            areaStyle: { color: iris },
+          },
           bottom: 0,
           startValue: index(range[0]),
           endValue: index(range[1]),
           realtime: false,
           brushSelect: true,
           showDataShadow: true,
-          fillerColor: "#00a69324",
-          borderColor: "#dbe4eb",
-          handleStyle: { color: teal },
+          fillerColor: "#ab95ff40",
+          borderColor: "#474d64",
+          handleStyle: { color: iris },
           showDetail: false,
           moveHandleSize: 3,
+          moveHandleStyle: { color: iris },
         },
       ],
       series: [
@@ -169,70 +192,96 @@ export function Timeline({ info, range, change, metric }: Linked) {
           name: metrics[metric],
           type: "bar",
           data: vals,
-          barMaxWidth: 26,
-          itemStyle: { color: teal, borderRadius: [2, 2, 0, 0] },
+          barMaxWidth: 30,
+          barWidth: "72%",
+          itemStyle: { color: "#9e91fb", borderRadius: [2, 2, 0, 0] },
         },
       ],
     }
   }, [dates, range, metric])
+  const prev = info.days.findLast((d) => d[0] < range[0])?.[0]
+  const next = info.days.find((d) => d[0] > range[1])?.[0]
   return (
-    <section className="timeline">
+    <section className="timeline" aria-label="Event timeline">
+      {inspecting && (
+        <h2 className="timelineScope">
+          Entire fleet · {metrics[metric].toLowerCase()} per day
+        </h2>
+      )}
       <div className="row">
-        <div className="flex gap-3 items-center">
+        <div className="transport">
+          <button
+            aria-label="Previous reporting day"
+            title="Previous reporting day"
+            disabled={!prev}
+            onClick={() => prev && select([prev, prev])}
+          >
+            <ChevronLeft />
+          </button>
           <button
             className="play"
             aria-label={playing ? "Pause" : "Play days"}
             onClick={() => {
-              if (!playing && range[1] === last) change([range[0], range[0]])
+              if (!playing && range[1] === last) {
+                const start = range[0] === last ? first : range[0]
+                change([start, start])
+              }
               play(!playing)
             }}
           >
             {playing ? <Pause /> : <Play />}
           </button>
-          <h2>Event timeline</h2>
-          {info.days.some((d) => d[4] && within(d[0], range)) && (
-            <span className="outlierKey">● Unusual day</span>
-          )}
-          <span className="hint">{metrics[metric]} per day</span>
+          <button
+            aria-label="Next reporting day"
+            title="Next reporting day"
+            disabled={!next}
+            onClick={() => next && select([next, next])}
+          >
+            <ChevronRight />
+          </button>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="periods">
-            {[7, 30, 90, 0].map((n) => {
-              const start = n ? shift(last, 1 - n) : first
-              return (
-                <button
-                  key={n}
-                  className={
-                    range[0] === start && range[1] === last ? "active" : ""
-                  }
-                  onClick={() => select([start, last])}
-                >
-                  {n ? n + "D" : "All"}
-                </button>
-              )
-            })}
-          </div>
-          <div className="dates">
-            <CalendarDays />
-            {range.map((d, i) => (
-              <label key={i}>
-                {i === 1 && <span>to</span>}
-                {label(d, true)}
-                <input
-                  type="date"
-                  aria-label={i ? "End day" : "Start day"}
-                  min={i ? range[0] : first}
-                  max={i ? last : range[1]}
-                  value={d}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    if (v && e.target.validity.valid)
-                      select(i ? [range[0], v] : [v, range[1]])
-                  }}
-                />
-              </label>
-            ))}
-          </div>
+        <div className="dates">
+          <CalendarDays />
+          {range.map((d, i) => (
+            <label key={i}>
+              {i === 1 && <span>to</span>}
+              {label(d, true)}
+              <input
+                type="date"
+                name={i ? "end" : "start"}
+                autoComplete="off"
+                aria-label={i ? "End day" : "Start day"}
+                min={i ? range[0] : first}
+                max={i ? last : range[1]}
+                value={d}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v && e.target.validity.valid)
+                    select(i ? [range[0], v] : [v, range[1]])
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        {!inspecting && <span className="hint">{metrics[metric]} per day</span>}
+        {info.days.some((d) => d[4] && within(d[0], range)) && (
+          <span className="outlierKey">Unusual day</span>
+        )}
+        <div className="periods">
+          {[7, 30, 90, 0].map((n) => {
+            const start = n ? shift(last, 1 - n) : first
+            return (
+              <button
+                key={n}
+                className={
+                  range[0] === start && range[1] === last ? "active" : ""
+                }
+                onClick={() => select([start, last])}
+              >
+                {n ? n + "D" : "All"}
+              </button>
+            )
+          })}
         </div>
       </div>
       <Chart
@@ -266,7 +315,7 @@ function Horizon({ delta }: { delta: number[] }) {
       symbol: "none",
       lineStyle: { opacity: 0 },
       areaStyle: {
-        color: (sign === 1 ? ["#98e5d5", "#008678"] : ["#ffd6ac", "#d56b24"])[
+        color: (sign === 1 ? ["#7260bc", "#bfadff"] : ["#aa664d", "#ffb36f"])[
           i
         ],
         opacity: 1,
@@ -277,8 +326,8 @@ function Horizon({ delta }: { delta: number[] }) {
   return (
     <div className="horizon">
       <p>
-        Hourly change · <b style={{ color: teal }}>increase</b> /{" "}
-        <b style={{ color: "#b65315" }}>decrease</b> · {format(step)} per band
+        Hourly change · <b style={{ color: iris }}>increase</b> /{" "}
+        <b style={{ color: "#ffb36f" }}>decrease</b> · {format(step)} per band
       </p>
       <Chart
         options={{
@@ -307,13 +356,34 @@ export function Patterns({ info, range, change, metric }: Linked) {
   const offset = (date(first).getUTCDay() + 6) % 7
   const dayIndex = (d: string) => (+date(d) - +date(first)) / 86400000 + offset
   const week = (d: string) => Math.floor(dayIndex(d) / 7)
+  // Keep individual days large enough to tap on narrow screens.
+  const [small, setSmall] = useState(
+    () => matchMedia("(max-width:640px)").matches,
+  )
+  const [allWeeks, showAll] = useState(false)
+  const [anchor, move] = useState<string>()
+  useEffect(() => {
+    const query = matchMedia("(max-width:640px)")
+    const resize = () => setSmall(query.matches)
+    query.addEventListener("change", resize)
+    return () => query.removeEventListener("change", resize)
+  }, [])
+  const compactCalendar = small && !allWeeks
+  const lastWeek = week(last)
+  const startWeek = compactCalendar
+    ? Math.max(0, Math.min(lastWeek - 7, week(anchor || range[1]) - 7))
+    : 0
+  const endWeek = compactCalendar ? Math.min(startWeek + 7, lastWeek) : lastWeek
+  const monday = (n: number) => shift(first, n * 7 - offset)
   const ceiling = Math.max(...info.days.map((d) => value(d[metric], metric)))
-  const days = info.days.map((d) => [
-    week(d[0]),
-    dayIndex(d[0]) % 7,
-    value(d[metric], metric),
-    d[0],
-  ])
+  const days = info.days
+    .filter((d) => week(d[0]) >= startWeek && week(d[0]) <= endWeek)
+    .map((d) => [
+      week(d[0]) - startWeek,
+      dayIndex(d[0]) % 7,
+      value(d[metric], metric),
+      d[0],
+    ])
   const prior: Span = [
     shift(range[0], (+date(range[0]) - +date(range[1])) / 86400000 - 1),
     shift(range[0], -1),
@@ -322,13 +392,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
     before = profile(info.hours, prior, metric)
   const count = (s: Span) => info.days.filter((d) => within(d[0], s)).length
   return (
-    <div className="page">
-      <header>
-        <div>
-          <h1>Activity patterns</h1>
-          <p>{metrics[metric]} across all mapped zones</p>
-        </div>
-      </header>
+    <div className="history">
       <div className="paper calendar">
         <div className="row">
           <h2>Reporting calendar</h2>
@@ -336,17 +400,57 @@ export function Patterns({ info, range, change, metric }: Linked) {
             0 <i /> {format(ceiling)} {metrics[metric].toLowerCase()}
           </div>
         </div>
-        <p>
-          Select a date to see the hourly totals. Blank dates have no report.
-        </p>
+        <p>Choose a day to compare hours. Blank dates have no report.</p>
+        {small && (
+          <div className="calendarNav">
+            <button
+              aria-pressed={allWeeks}
+              onClick={() => {
+                showAll(!allWeeks)
+                move(undefined)
+              }}
+            >
+              {allWeeks ? "Show 8 weeks" : "All dates"}
+            </button>
+            {compactCalendar && (
+              <>
+                <button
+                  aria-label="Earlier weeks"
+                  title="Earlier weeks"
+                  disabled={!startWeek}
+                  onClick={() => move(monday(startWeek - 1))}
+                >
+                  <ChevronLeft />
+                </button>
+                <span aria-live="polite">
+                  {label(monday(startWeek))} to{" "}
+                  {label(shift(monday(endWeek), 6), true)}
+                </span>
+                <button
+                  aria-label="Later weeks"
+                  title="Later weeks"
+                  disabled={endWeek === lastWeek}
+                  onClick={() => move(monday(endWeek + 8))}
+                >
+                  <ChevronRight />
+                </button>
+              </>
+            )}
+          </div>
+        )}
         <Chart
           options={{
-            grid: { ...grid, top: 12 },
+            grid: {
+              ...grid,
+              top: 12,
+              left: small ? 37 : grid.left,
+              right: small ? 12 : grid.right,
+            },
             xAxis: {
               ...axis,
               type: "category",
-              data: Array.from({ length: week(last) + 1 }, (_, i) =>
-                shift(first, i * 7 - offset),
+              data: Array.from({ length: endWeek - startWeek + 1 }, (_, i) =>
+                monday(i + startWeek),
               ),
               axisLabel: {
                 ...axis.axisLabel,
@@ -364,7 +468,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
               max: ceiling,
               dimension: 2,
               show: false,
-              inRange: { color: ["#e4f7f4", "#58caba", "#00766e"] },
+              inRange: { color: ["#353556", "#7b6be5", "#ed82be", "#ffda70"] },
             },
             tooltip: {
               confine: true,
@@ -374,8 +478,13 @@ export function Patterns({ info, range, change, metric }: Linked) {
             series: [
               {
                 type: "heatmap",
-                data: days,
-                itemStyle: { borderColor: "white", borderWidth: 2 },
+                data: days.map((v) => ({
+                  value: v,
+                  itemStyle: within(String(v[3]), range)
+                    ? { borderColor: "#e2dafe", borderWidth: 1 }
+                    : undefined,
+                })),
+                itemStyle: { borderColor: "#171a26", borderWidth: 2 },
               },
             ],
           }}
@@ -385,73 +494,47 @@ export function Patterns({ info, range, change, metric }: Linked) {
           }}
         />
       </div>
-      <div className="split">
-        <div className="paper">
-          <h2>Hourly totals</h2>
-          <p>
-            Selected dates · {count(range)}{" "}
-            {count(range) === 1 ? "report" : "reports"}
-            <br />
-            Previous period · {count(prior)}{" "}
-            {count(prior) === 1 ? "report" : "reports"}
+      <div className="paper hourly">
+        <h2>Hourly totals</h2>
+        <p>
+          Selected dates · {count(range)}{" "}
+          {count(range) === 1 ? "report" : "reports"}
+          {" · "}Previous period · {count(prior)}{" "}
+          {count(prior) === 1 ? "report" : "reports"}
+        </p>
+        {count(range) !== count(prior) && (
+          <p className="gapNote">
+            Missing reports can explain a difference in totals.
           </p>
-          {count(range) !== count(prior) && (
-            <p className="gapNote">
-              Missing reports can explain a difference in totals.
-            </p>
-          )}
-          <Chart
-            options={{
-              grid: { ...grid, top: 44 },
-              tooltip,
-              legend: { top: 5 },
-              xAxis: {
-                ...axis,
-                type: "category",
-                data: Array.from(
-                  { length: 24 },
-                  (_, i) => String(i).padStart(2, "0") + "h",
-                ),
-              },
-              yAxis,
-              series: [range, prior].map((span, i) => ({
-                name: i ? "Previous" : "Selected",
-                type: "line",
-                smooth: true,
-                showSymbol: false,
-                color: i ? "#9aaabd" : teal,
-                data: count(span) ? (i ? before : now) : [],
-              })),
-            }}
-          />
-          {count(range) > 0 && count(range) === count(prior) && (
-            <Horizon delta={now.map((n, i) => n - before[i])} />
-          )}
-        </div>
-        <div className="paper">
-          <h2>Unusual days</h2>
-          <p>
-            Higher scores mean more unusual days. Isolation Forest checks
-            volume, duration, GPS flags and weekday.
-          </p>
-          <div className="anomalies">
-            {info.days
-              .filter((d) => d[4])
-              .sort((a, b) => b[5] - a[5])
-              .map((d) => (
-                <button
-                  className="row"
-                  key={d[0]}
-                  onClick={() => change([d[0], d[0]])}
-                >
-                  {label(d[0], true)}
-                  <span>{format(d[1])} starts</span>
-                  <b>{d[5].toFixed(3)}</b>
-                  <ChevronRight />
-                </button>
-              ))}
-          </div>
-        </div>
+        )}
+        <Chart
+          options={{
+            grid: { ...grid, top: 44 },
+            tooltip,
+            legend: { top: 5 },
+            xAxis: {
+              ...axis,
+              type: "category",
+              data: Array.from(
+                { length: 24 },
+                (_, i) => String(i).padStart(2, "0") + "h",
+              ),
+            },
+            yAxis,
+            series: [range, prior].map((span, i) => ({
+              name: i ? "Previous" : "Selected",
+              type: "line",
+              smooth: true,
+              showSymbol: false,
+              color: i ? "#5ecad0" : iris,
+              lineStyle: { type: i ? "dashed" : "solid", width: 2.5 },
+              data: count(span) ? (i ? before : now) : [],
+            })),
+          }}
+        />
+        {count(range) > 0 && count(range) === count(prior) && (
+          <Horizon delta={now.map((n, i) => n - before[i])} />
+        )}
       </div>
     </div>
   )
@@ -506,7 +589,7 @@ export function ForecastDetail({
                 )
               },
             },
-            grid: { ...grid, top: 50 },
+            grid: { ...grid, top: 40 },
             legend: { data: ["Recorded", "Forecast"], top: 6 },
             xAxis: {
               ...axis,
@@ -515,14 +598,14 @@ export function ForecastDetail({
             },
             yAxis,
             series: [
-              { type: "line", name: "Recorded", color: teal, data: history },
+              { type: "line", name: "Recorded", color: iris, data: history },
               ...lines.map(([name, values], i) => ({
                 name,
                 type: "line",
                 stack: "fan",
                 symbol: "none",
                 lineStyle: { opacity: 0 },
-                areaStyle: { color: i ? "#669afa55" : "transparent" },
+                areaStyle: { color: i ? "#ffbf7055" : "transparent" },
                 data: [...pad, ...values],
               })),
               {
@@ -531,7 +614,7 @@ export function ForecastDetail({
                   p.dataIndex === day + history.length ? 12 : 5,
                 type: "line",
                 lineStyle: { type: "dashed" },
-                color: "#3768d4",
+                color: "#ffbf70",
                 data: [
                   ...pad.slice(1),
                   history.at(-1),
