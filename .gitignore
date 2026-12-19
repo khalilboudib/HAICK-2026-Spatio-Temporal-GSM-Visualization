@@ -7,3 +7,6 @@ data/processed/
 .env
 /frontend/src/geography.json
 /data/tmp*/
+/.agents/
+/.claude/
+/skills-lock.json
