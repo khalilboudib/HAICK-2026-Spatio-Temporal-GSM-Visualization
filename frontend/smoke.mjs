@@ -6,7 +6,11 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 850 } })
+  const context = await browser.newContext({
+    viewport: { width: 1360, height: 850 },
+    colorScheme: "dark",
+  })
+  const page = await context.newPage()
   page.setDefaultTimeout(10000)
   const errors = []
   page.on("pageerror", (e) => {
@@ -30,6 +34,17 @@ try {
     await page.screenshot({ path: "/tmp/atlas-" + name + ".png" })
   }
   await shot("home")
+  await page.getByRole("button", { name: "Switch to light mode" }).click()
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.theme),
+    "light",
+  )
+  await shot("light-home")
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.theme),
+    "dark",
+  )
   await page.getByRole("button", { name: "Data notes" }).click()
   await page.getByRole("dialog", { name: "What the fleet recorded" }).waitFor()
   await shot("notes")
@@ -93,7 +108,7 @@ try {
   assert.equal(await page.locator(".details").count(), 0)
   assert.match(
     await page.locator(".timelineScope").innerText(),
-    /Entire fleet · gps flags/i,
+    /Entire fleet, gps flags/i,
   )
   await page.getByLabel("Start day").fill("2023-11-01")
   await page.getByLabel("End day").fill("2023-11-30")
@@ -115,6 +130,9 @@ try {
   assert.match((await downloaded).suggestedFilename(), /gsm-h3-6/)
   await page.getByText("Patterns", { exact: true }).click()
   await shot("patterns")
+  await page.getByRole("button", { name: "Switch to light mode" }).click()
+  await shot("light-patterns")
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
   assert.ok(page.url().includes("metric=hours"))
   await page.goBack()
   await page.locator(".atlas").waitFor()
@@ -149,6 +167,9 @@ try {
   await page.locator(".review .warning").waitFor()
   assert.equal(await page.getByLabel("Forecast region").inputValue(), zone)
   await shot("forecast")
+  await page.getByRole("button", { name: "Switch to light mode" }).click()
+  await shot("light-forecast")
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
   await page.locator(".fan").evaluate((el) => el.scrollIntoView())
   await shot("fan")
   assert.match(
@@ -161,6 +182,9 @@ try {
   await page.getByText("Forecast", { exact: true }).click()
   await page.getByRole("button", { name: "Event starts" }).click()
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("button", { name: "Switch to light mode" }).click()
+  await shot("light-mobile-forecast")
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
   await shot("mobile-forecast")
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -175,6 +199,17 @@ try {
   await page.getByText("Explorer", { exact: true }).click()
   await shot("mobile-inspect")
   await page.goto("http://127.0.0.1:5173/")
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.theme),
+    "dark",
+  )
+  await page.getByRole("button", { name: "Switch to light mode" }).click()
+  await page.reload()
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.theme),
+    "light",
+  )
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
   await page.locator(".hotspot").first().waitFor()
   await shot("mobile")
   assert.equal(await page.locator(".notice").count(), 0)

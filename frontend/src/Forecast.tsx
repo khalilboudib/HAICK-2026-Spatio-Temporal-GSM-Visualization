@@ -4,7 +4,12 @@ import * as echarts from "echarts/core"
 import { ScatterChart } from "echarts/charts"
 import { GeoComponent } from "echarts/components"
 import { cellToLatLng } from "h3-js"
-import { ArrowRight, TriangleAlert, Download } from "lucide-react"
+import {
+  ArrowRight,
+  TriangleAlert,
+  Download,
+  ChevronDown,
+} from "lucide-react"
 import { land } from "./geography.json"
 import { Chart, ForecastDetail } from "./Charts"
 import {
@@ -12,6 +17,7 @@ import {
   format,
   forecastNumber,
   nearest,
+  noEvents,
   shift,
   useData,
   type Span,
@@ -19,6 +25,7 @@ import {
   type Prediction,
   type Metric,
 } from "./data"
+import { type Theme, themeMeta } from "./theme"
 
 echarts.use([GeoComponent, ScatterChart])
 echarts.registerMap("study", land as Parameters<typeof echarts.registerMap>[1])
@@ -35,10 +42,12 @@ export function Forecast({
   inspect,
   filters,
   update,
+  theme,
 }: {
   filters: Filters
   update: (v: Filters) => void
   inspect: (id: string, span: Span, metric: Metric) => void
+  theme: Theme
 }) {
   const { data, error } = useData<Prediction>("/api/forecast")
   const id =
@@ -74,6 +83,7 @@ export function Forecast({
         {error || "Loading forecast…"}
       </div>
     )
+  const c = themeMeta[theme].chart
   const { name, unit } = targets[target]
   const forecast = (r: Region) => (target === "starts" ? r : r[target])
   const regions = data.cells
@@ -130,7 +140,7 @@ export function Forecast({
     Object.values(data.cells).reduce((sum, r) => sum + r.starts, 0) /
     data.fleet.starts
   const title =
-    (id ? "Near " + nearest(id) : "Entire fleet") + " · " + name.toLowerCase()
+    (id ? "Near " + nearest(id) : "Entire fleet") + ", " + name.toLowerCase()
   function exportWatch() {
     const rows = [
       [
@@ -193,7 +203,7 @@ export function Forecast({
           aria-label="Export week"
           onClick={exportWatch}
         >
-          <Download />
+          <Download aria-hidden="true" />
           <span>Export week</span>
         </button>,
         document.getElementById("weekly-export")!,
@@ -229,11 +239,14 @@ export function Forecast({
             >
               <span>
                 {t.surge && (
-                  <TriangleAlert
-                    aria-label="Surge flag"
-                    className="warning inline"
-                  />
-                )}{" "}
+                  <>
+                    <TriangleAlert
+                      aria-hidden="true"
+                      className="warning inline"
+                    />
+                    <span className="sr-only">Surge flag: </span>{" "}
+                  </>
+                )}
                 {t.place}
                 <small>{t.cell}</small>
               </span>
@@ -252,7 +265,7 @@ export function Forecast({
           <div>
             <h1>Seven-day forecast</h1>
             <p>
-              {trends.length} zones · Fleet reports through{" "}
+              {trends.length} qualifying zones from reports through{" "}
               {label(cutoff, true)}
             </p>
           </div>
@@ -263,7 +276,7 @@ export function Forecast({
               list.current?.scrollIntoView()
             }}
           >
-            Review zones <ArrowRight />
+            Review zones <ArrowRight aria-hidden="true" />
           </button>
           <div className="targets">
             {(Object.keys(targets) as Target[]).map((k) => (
@@ -297,11 +310,12 @@ export function Forecast({
           <div className="paper zoneMap">
             <div className="row">
               <h2>
-                {name} · {label(future[day], true)}
+                {name}, {label(future[day], true)}
               </h2>
               <span>H3 level 5</span>
             </div>
             <Chart
+              theme={theme}
               options={{
                 geo: {
                   map: "study",
@@ -316,8 +330,8 @@ export function Forecast({
                   layoutCenter: ["50%", "55%"],
                   layoutSize: "88%",
                   itemStyle: {
-                    areaColor: "#292e43",
-                    borderColor: "#626c89",
+                    areaColor: c.geoArea,
+                    borderColor: c.geoBorder,
                     borderWidth: 1,
                   },
                   emphasis: { disabled: true },
@@ -330,7 +344,7 @@ export function Forecast({
                     return (
                       "Near " +
                       t.place +
-                      " · " +
+                      ", " +
                       forecastNumber(t.point) +
                       " " +
                       unit +
@@ -348,16 +362,19 @@ export function Forecast({
                       value: [t.lon, t.lat, t.point],
                       symbolSize: Math.max(8, 30 * Math.sqrt(t.point / max)),
                       itemStyle: {
-                        color: t.surge ? "#ffad5e" : "#b9acff",
+                        color: t.surge ? c.geoAlert : c.geoPoint,
                         opacity: 0.94,
-                        borderColor: t.cell === id ? "white" : "#092639",
+                        borderColor:
+                          t.cell === id
+                            ? c.geoSelectedBorder
+                            : c.geoPointBorder,
                         borderWidth: t.cell === id ? 3 : 1,
                       },
                       label: {
                         show: t.cell === (id || order[0]?.cell),
                         position: "top",
-                        color: "white",
-                        backgroundColor: "#122237da",
+                        color: c.geoLabelText,
+                        backgroundColor: c.geoLabelBg,
                         borderRadius: 3,
                         padding: [3, 5],
                         formatter: "{b}",
@@ -378,18 +395,21 @@ export function Forecast({
           </div>
           <div className="paper review" aria-live="polite">
             <div className="row">
-              <select
-                value={id}
-                aria-label="Forecast region"
-                onChange={(e) => set(e.target.value)}
-              >
-                <option value="">Entire fleet</option>
-                {options.map((t) => (
-                  <option value={t.cell} key={t.cell}>
-                    {t.place} · {t.cell}
-                  </option>
-                ))}
-              </select>
+              <div className="selectField">
+                <select
+                  value={id}
+                  aria-label="Forecast region"
+                  onChange={(e) => set(e.target.value)}
+                >
+                  <option value="">Entire fleet</option>
+                  {options.map((t) => (
+                    <option value={t.cell} key={t.cell}>
+                      {t.place}, {t.cell}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" />
+              </div>
               <button
                 className="back"
                 onClick={() =>
@@ -400,7 +420,8 @@ export function Forecast({
                   )
                 }
               >
-                Inspect {data.supportDays}-day history <ArrowRight />
+                Inspect {data.supportDays}-day history{" "}
+                <ArrowRight aria-hidden="true" />
               </button>
             </div>
             <div className="scores">
@@ -424,7 +445,7 @@ export function Forecast({
               </div>
             </div>
             <p>
-              {format(region.starts)} starts in {data.supportDays} days ·{" "}
+              {format(region.starts)} starts in {data.supportDays} days,{" "}
               {format((100 * region.flags) / region.starts)}% with GPS flags
             </p>
             <p>
@@ -444,12 +465,15 @@ export function Forecast({
                 ? "The forecast matches the median"
                 : `The forecast is ${forecastNumber(Math.abs(change))} ${unit} ${change > 0 ? "above" : "below"} the median`}{" "}
               for the last eight {weekday}s. We flag increases of at least 25%
-              that also exceed the model's mean absolute error of {model.mae}{" "}
+              that also exceed the validation mean absolute error of {model.mae}{" "}
               {unit}.
             </p>
           </div>
         </div>
-        <ForecastDetail {...{ model, title, unit, day }} dates={data.dates} />{" "}
+        <ForecastDetail
+          {...{ model, title, unit, day, theme }}
+          dates={data.dates}
+        />{" "}
         <div className="biasPanel">
           <h2>Why some zones have no forecast</h2>
           <p>
@@ -460,9 +484,8 @@ export function Forecast({
             period.
           </p>
           <small>
-            In Explorer, the label "No Logged Events (Unobserved or ≥30%
-            Signal)" means the fleet recorded no events there for the selected
-            dates.
+            In Explorer, <strong>{noEvents}</strong> means the fleet recorded no
+            events there for the selected dates.
           </small>
         </div>
       </div>

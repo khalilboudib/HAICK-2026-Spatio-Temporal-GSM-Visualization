@@ -1,9 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#10121b" />
+    <meta name="theme-color" content="#0e1018" />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem("signal-atlas-theme");
+          const theme =
+            saved === "light" || saved === "dark"
+              ? saved
+              : window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.content = theme === "light" ? "#ffffff" : "#0e1018";
+        } catch {}
+      })();
+    </script>
     <link rel="icon" href="/mark.svg" />
     <link
       rel="preload"
@@ -19,7 +36,7 @@
       href="/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2"
       crossorigin
     />
-    <title>Signal Atlas · GSM fleet explorer</title>
+    <title>Signal Atlas, GSM fleet explorer</title>
   </head>
   <body>
     <div id="root"></div>

@@ -33,6 +33,8 @@ import {
   value,
   metrics,
 } from "./data"
+import { type Theme, themeMeta } from "./theme"
+
 echarts.use([
   BarChart,
   LineChart,
@@ -44,18 +46,7 @@ echarts.use([
   VisualMapComponent,
   CanvasRenderer,
 ])
-const iris = "#b4a4ff",
-  axis = {
-    axisLine: { show: false },
-    axisTick: { show: false },
-    axisLabel: { color: "#a7aec6", fontSize: 11 },
-  },
-  yAxis = {
-    ...axis,
-    type: "value",
-    axisLabel: { ...axis.axisLabel, formatter: compact },
-    splitLine: { lineStyle: { color: "#2b3041" } },
-  }
+
 const grid = { left: 52, right: 20, top: 18, bottom: 34 }
 const tooltip = {
   trigger: "axis",
@@ -63,53 +54,99 @@ const tooltip = {
   valueFormatter: (v: number) => (v == null ? "No report" : format(v)),
 }
 type Event = { dataIndex: number; value: number[]; end: number; start: number }
+
+function chartAxes(theme: Theme) {
+  const c = themeMeta[theme].chart
+  const axis = {
+    axisLine: { show: false },
+    axisTick: { show: false },
+    axisLabel: { color: c.muted, fontSize: 11 },
+  }
+  const yAxis = {
+    ...axis,
+    type: "value",
+    axisLabel: { ...axis.axisLabel, formatter: compact },
+    splitLine: { lineStyle: { color: c.split } },
+  }
+  return { c, axis, yAxis }
+}
+
 export function Chart({
   options,
+  theme,
   onClick,
   onZoom,
 }: {
   options: object
+  theme: Theme
   onClick?: (v: Event) => void
   onZoom?: (v: Event) => void
 }) {
   const el = useRef<HTMLDivElement>(null)
+  const instance = useRef<echarts.ECharts | null>(null)
+  const onClickRef = useRef(onClick)
+  const onZoomRef = useRef(onZoom)
+  onClickRef.current = onClick
+  onZoomRef.current = onZoom
+
   useEffect(() => {
-    const chart = echarts.init(el.current!, {
-      legend: { textStyle: { color: "#d4d8ed" } },
-      tooltip: {
-        backgroundColor: "#191d2d",
-        textStyle: { color: "#f7f8ff" },
-        borderColor: "#424861",
-      },
-    })
-    chart.setOption({
-      animation: false,
-      textStyle: { fontFamily: "Inter Variable, sans-serif" },
-      ...options,
-    })
-    if (onClick) chart.on("click", (e) => onClick(e as unknown as Event))
-    if (onZoom) chart.on("datazoom", (e) => onZoom(e as unknown as Event))
+    const chart = echarts.init(el.current!)
+    instance.current = chart
+    chart.on("click", (e) => onClickRef.current?.(e as unknown as Event))
+    chart.on("datazoom", (e) => onZoomRef.current?.(e as unknown as Event))
     const resize = new ResizeObserver(() => chart.resize())
     resize.observe(el.current!)
     return () => {
       resize.disconnect()
       chart.dispose()
+      instance.current = null
     }
-  }, [options])
+  }, [])
+
+  useEffect(() => {
+    const chart = instance.current
+    if (!chart) return
+    const c = themeMeta[theme].chart
+    const opt = options as { legend?: object; tooltip?: object }
+    chart.setOption(
+      {
+        animation: false,
+        textStyle: { fontFamily: "Inter Variable, sans-serif", color: c.text },
+        ...options,
+        legend: opt.legend
+          ? { textStyle: { color: c.muted }, ...opt.legend }
+          : undefined,
+        tooltip: opt.tooltip
+          ? {
+              backgroundColor: c.tooltipBg,
+              textStyle: { color: c.tooltipText },
+              borderColor: c.tooltipBorder,
+              ...opt.tooltip,
+            }
+          : undefined,
+      },
+      true,
+    )
+  }, [options, theme])
+
   return <div className="chart" ref={el} />
 }
+
 type Linked = {
   info: Info
   range: Span
   change: (s: Span) => void
   metric: Metric
+  theme: Theme
 }
+
 export function Timeline({
   info,
   range,
   change,
   metric,
   inspecting,
+  theme,
 }: Linked & { inspecting: boolean }) {
   const [playing, play] = useState(false)
   const first = info.days[0][0],
@@ -139,17 +176,18 @@ export function Timeline({
     return () => clearTimeout(id)
   }, [playing, range])
   const options = useMemo(() => {
+    const { c, axis, yAxis } = chartAxes(theme)
     const vals = dates.map(({ day }) =>
       day
         ? {
             value: value(day[metric], metric),
-            itemStyle: day[4] ? { color: "#ffb36f" } : undefined,
+            itemStyle: day[4] ? { color: c.barAlert } : undefined,
           }
         : null,
     )
     return {
       tooltip,
-      grid: { ...grid, top: 10, bottom: 48 },
+      grid: { ...grid, top: 10, bottom: 52 },
       xAxis: {
         ...axis,
         type: "category",
@@ -164,27 +202,27 @@ export function Timeline({
       dataZoom: [
         {
           type: "slider",
-          height: 23,
+          height: 22,
           dataBackground: {
-            lineStyle: { color: "#b6bbd4" },
-            areaStyle: { color: "#657192" },
+            lineStyle: { color: c.shadowLine },
+            areaStyle: { color: c.shadowArea },
           },
           selectedDataBackground: {
-            lineStyle: { color: iris },
-            areaStyle: { color: iris },
+            lineStyle: { color: c.accent },
+            areaStyle: { color: c.accent },
           },
-          bottom: 0,
+          bottom: 4,
           startValue: index(range[0]),
           endValue: index(range[1]),
           realtime: false,
           brushSelect: true,
           showDataShadow: true,
-          fillerColor: "#ab95ff40",
-          borderColor: "#474d64",
-          handleStyle: { color: iris },
+          fillerColor: c.accentSoft,
+          borderColor: c.sliderBorder,
+          handleStyle: { color: c.accent },
           showDetail: false,
           moveHandleSize: 3,
-          moveHandleStyle: { color: iris },
+          moveHandleStyle: { color: c.accent },
         },
       ],
       series: [
@@ -194,18 +232,18 @@ export function Timeline({
           data: vals,
           barMaxWidth: 30,
           barWidth: "72%",
-          itemStyle: { color: "#9e91fb", borderRadius: [2, 2, 0, 0] },
+          itemStyle: { color: c.bar, borderRadius: [2, 2, 0, 0] },
         },
       ],
     }
-  }, [dates, range, metric])
+  }, [dates, range, metric, theme])
   const prev = info.days.findLast((d) => d[0] < range[0])?.[0]
   const next = info.days.find((d) => d[0] > range[1])?.[0]
   return (
     <section className="timeline" aria-label="Event timeline">
       {inspecting && (
         <h2 className="timelineScope">
-          Entire fleet · {metrics[metric].toLowerCase()} per day
+          Entire fleet, {metrics[metric].toLowerCase()} per day
         </h2>
       )}
       <div className="row">
@@ -216,7 +254,7 @@ export function Timeline({
             disabled={!prev}
             onClick={() => prev && select([prev, prev])}
           >
-            <ChevronLeft />
+            <ChevronLeft aria-hidden="true" />
           </button>
           <button
             className="play"
@@ -229,7 +267,11 @@ export function Timeline({
               play(!playing)
             }}
           >
-            {playing ? <Pause /> : <Play />}
+            {playing ? (
+              <Pause aria-hidden="true" />
+            ) : (
+              <Play aria-hidden="true" />
+            )}
           </button>
           <button
             aria-label="Next reporting day"
@@ -237,31 +279,44 @@ export function Timeline({
             disabled={!next}
             onClick={() => next && select([next, next])}
           >
-            <ChevronRight />
+            <ChevronRight aria-hidden="true" />
           </button>
         </div>
         <div className="dates">
-          <CalendarDays />
-          {range.map((d, i) => (
-            <label key={i}>
-              {i === 1 && <span>to</span>}
-              {label(d, true)}
-              <input
-                type="date"
-                name={i ? "end" : "start"}
-                autoComplete="off"
-                aria-label={i ? "End day" : "Start day"}
-                min={i ? range[0] : first}
-                max={i ? last : range[1]}
-                value={d}
-                onChange={(e) => {
-                  const v = e.target.value
-                  if (v && e.target.validity.valid)
-                    select(i ? [range[0], v] : [v, range[1]])
-                }}
-              />
-            </label>
-          ))}
+          <CalendarDays aria-hidden="true" />
+          <label>
+            {label(range[0], true)}
+            <input
+              type="date"
+              name="start"
+              autoComplete="off"
+              aria-label="Start day"
+              min={first}
+              max={range[1]}
+              value={range[0]}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v && e.target.validity.valid) select([v, range[1]])
+              }}
+            />
+          </label>
+          <span aria-hidden="true">to</span>
+          <label>
+            {label(range[1], true)}
+            <input
+              type="date"
+              name="end"
+              autoComplete="off"
+              aria-label="End day"
+              min={range[0]}
+              max={last}
+              value={range[1]}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v && e.target.validity.valid) select([range[0], v])
+              }}
+            />
+          </label>
         </div>
         {!inspecting && <span className="hint">{metrics[metric]} per day</span>}
         {info.days.some((d) => d[4] && within(d[0], range)) && (
@@ -285,6 +340,7 @@ export function Timeline({
         </div>
       </div>
       <Chart
+        theme={theme}
         options={options}
         onClick={(e) => {
           const d = dates[e.dataIndex]?.d
@@ -299,15 +355,18 @@ export function Timeline({
     </section>
   )
 }
+
 function profile(hours: Hour[], span: Span, m: Metric) {
   const result = Array<number>(24).fill(0)
   for (const [d, h, ...values] of hours)
     if (within(d, span)) result[h] += value(values[m - 1], m)
   return result
 }
+
 // Overlay two magnitude bands on each side of zero. Each band restarts
 // at the baseline, leaving the full hourly comparison visible above it.
-function Horizon({ delta }: { delta: number[] }) {
+function Horizon({ delta, theme }: { delta: number[]; theme: Theme }) {
+  const c = themeMeta[theme].chart
   const step = Math.max(...delta.map(Math.abs)) / 2 || 1
   const bands = [1, -1].flatMap((sign) =>
     [0, 1].map((i) => ({
@@ -315,9 +374,7 @@ function Horizon({ delta }: { delta: number[] }) {
       symbol: "none",
       lineStyle: { opacity: 0 },
       areaStyle: {
-        color: (sign === 1 ? ["#7260bc", "#bfadff"] : ["#aa664d", "#ffb36f"])[
-          i
-        ],
+        color: (sign === 1 ? c.horizonUp : c.horizonDown)[i],
         opacity: 1,
       },
       data: delta.map((v) => Math.max(0, Math.min(1, (sign * v) / step - i))),
@@ -326,22 +383,26 @@ function Horizon({ delta }: { delta: number[] }) {
   return (
     <div className="horizon">
       <p>
-        Hourly change · <b style={{ color: iris }}>increase</b> /{" "}
-        <b style={{ color: "#ffb36f" }}>decrease</b> · {format(step)} per band
+        Hourly change, <b style={{ color: c.accent }}>increase</b> vs.{" "}
+        <b style={{ color: c.barAlert }}>decrease</b>, {format(step)} per band
       </p>
       <Chart
+        theme={theme}
         options={{
           grid: { ...grid, top: 5, bottom: 6 },
           tooltip: {
             trigger: "axis",
             confine: true,
             formatter: (e: Event[]) =>
-              e[0].dataIndex + "h · " + format(delta[e[0].dataIndex]),
+              e[0].dataIndex + "h, " + format(delta[e[0].dataIndex]),
           },
           xAxis: {
-            show: false,
+            show: true,
             type: "category",
             data: delta.map((_, i) => i),
+            axisLine: { lineStyle: { color: c.split } },
+            axisTick: { show: false },
+            axisLabel: { show: false },
           },
           yAxis: { show: false, type: "value", max: 1 },
           series: bands,
@@ -350,7 +411,9 @@ function Horizon({ delta }: { delta: number[] }) {
     </div>
   )
 }
-export function Patterns({ info, range, change, metric }: Linked) {
+
+export function Patterns({ info, range, change, metric, theme }: Linked) {
+  const { c, axis, yAxis } = chartAxes(theme)
   const first = info.days[0][0],
     last = info.days.at(-1)![0]
   const offset = (date(first).getUTCDay() + 6) % 7
@@ -420,7 +483,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
                   disabled={!startWeek}
                   onClick={() => move(monday(startWeek - 1))}
                 >
-                  <ChevronLeft />
+                  <ChevronLeft aria-hidden="true" />
                 </button>
                 <span aria-live="polite">
                   {label(monday(startWeek))} to{" "}
@@ -432,13 +495,14 @@ export function Patterns({ info, range, change, metric }: Linked) {
                   disabled={endWeek === lastWeek}
                   onClick={() => move(monday(endWeek + 8))}
                 >
-                  <ChevronRight />
+                  <ChevronRight aria-hidden="true" />
                 </button>
               </>
             )}
           </div>
         )}
         <Chart
+          theme={theme}
           options={{
             grid: {
               ...grid,
@@ -468,12 +532,12 @@ export function Patterns({ info, range, change, metric }: Linked) {
               max: ceiling,
               dimension: 2,
               show: false,
-              inRange: { color: ["#353556", "#7b6be5", "#ed82be", "#ffda70"] },
+              inRange: { color: c.calendarRamp },
             },
             tooltip: {
               confine: true,
               formatter: (e: { value: [number, number, number, string] }) =>
-                label(e.value[3], true) + " · " + format(e.value[2]),
+                label(e.value[3], true) + ": " + format(e.value[2]),
             },
             series: [
               {
@@ -481,10 +545,10 @@ export function Patterns({ info, range, change, metric }: Linked) {
                 data: days.map((v) => ({
                   value: v,
                   itemStyle: within(String(v[3]), range)
-                    ? { borderColor: "#e2dafe", borderWidth: 1 }
+                    ? { borderColor: c.calendarSelectedBorder, borderWidth: 2 }
                     : undefined,
                 })),
-                itemStyle: { borderColor: "#171a26", borderWidth: 2 },
+                itemStyle: { borderColor: c.calendarBorder, borderWidth: 2 },
               },
             ],
           }}
@@ -497,10 +561,9 @@ export function Patterns({ info, range, change, metric }: Linked) {
       <div className="paper hourly">
         <h2>Hourly totals</h2>
         <p>
-          Selected dates · {count(range)}{" "}
-          {count(range) === 1 ? "report" : "reports"}
-          {" · "}Previous period · {count(prior)}{" "}
-          {count(prior) === 1 ? "report" : "reports"}
+          {count(range)} {count(range) === 1 ? "report" : "reports"} in selected
+          dates, {count(prior)} {count(prior) === 1 ? "report" : "reports"} in
+          previous period.
         </p>
         {count(range) !== count(prior) && (
           <p className="gapNote">
@@ -508,6 +571,7 @@ export function Patterns({ info, range, change, metric }: Linked) {
           </p>
         )}
         <Chart
+          theme={theme}
           options={{
             grid: { ...grid, top: 44 },
             tooltip,
@@ -526,14 +590,14 @@ export function Patterns({ info, range, change, metric }: Linked) {
               type: "line",
               smooth: true,
               showSymbol: false,
-              color: i ? "#5ecad0" : iris,
+              color: i ? c.compareLine : c.accent,
               lineStyle: { type: i ? "dashed" : "solid", width: 2.5 },
               data: count(span) ? (i ? before : now) : [],
             })),
           }}
         />
         {count(range) > 0 && count(range) === count(prior) && (
-          <Horizon delta={now.map((n, i) => n - before[i])} />
+          <Horizon theme={theme} delta={now.map((n, i) => n - before[i])} />
         )}
       </div>
     </div>
@@ -546,13 +610,16 @@ export function ForecastDetail({
   title,
   unit,
   day,
+  theme,
 }: {
   model: Model
   dates: string[]
   title: string
   unit: string
   day: number
+  theme: Theme
 }) {
+  const { c, axis, yAxis } = chartAxes(theme)
   const { history, prediction } = model
   const pad = Array(history.length).fill(null)
   const lines = [
@@ -568,6 +635,7 @@ export function ForecastDetail({
           over four weeks. Actual values may fall outside it.
         </p>
         <Chart
+          theme={theme}
           options={{
             tooltip: {
               ...tooltip,
@@ -576,15 +644,16 @@ export function ForecastDetail({
                 const p = prediction[i - history.length]
                 return (
                   label(dates[i]) +
-                  " · " +
+                  ", " +
                   (p
                     ? forecastNumber(p[1]) +
-                      " · range " +
+                      " (range " +
                       forecastNumber(p[0]) +
                       " to " +
                       forecastNumber(p[2]) +
                       " " +
-                      unit
+                      unit +
+                      ")"
                     : forecastNumber(history[i]))
                 )
               },
@@ -598,14 +667,14 @@ export function ForecastDetail({
             },
             yAxis,
             series: [
-              { type: "line", name: "Recorded", color: iris, data: history },
+              { type: "line", name: "Recorded", color: c.accent, data: history },
               ...lines.map(([name, values], i) => ({
                 name,
                 type: "line",
                 stack: "fan",
                 symbol: "none",
                 lineStyle: { opacity: 0 },
-                areaStyle: { color: i ? "#ffbf7055" : "transparent" },
+                areaStyle: { color: i ? c.fanBand : "transparent" },
                 data: [...pad, ...values],
               })),
               {
@@ -614,7 +683,7 @@ export function ForecastDetail({
                   p.dataIndex === day + history.length ? 12 : 5,
                 type: "line",
                 lineStyle: { type: "dashed" },
-                color: "#ffbf70",
+                color: c.fanLine,
                 data: [
                   ...pad.slice(1),
                   history.at(-1),
@@ -644,8 +713,8 @@ export function ForecastDetail({
             </div>
           </div>
           <p>
-            <ChartNoAxesCombined className="inline" /> We used {model.method}{" "}
-            because it had the lowest average error.
+            <ChartNoAxesCombined className="inline" aria-hidden="true" /> We
+            used {model.method} because it had the lowest average error.
           </p>
         </div>
         <div className="paper">

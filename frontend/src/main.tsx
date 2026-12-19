@@ -17,6 +17,8 @@ import {
   RadioTower,
   X,
   MapPin,
+  Sun,
+  Moon,
 } from "lucide-react"
 import {
   cellToLatLng,
@@ -38,7 +40,6 @@ import {
   type Span,
   type Segment,
   format,
-  palette,
   band,
   noEvents,
   value,
@@ -49,15 +50,42 @@ import {
   label,
   useData,
 } from "./data"
+import {
+  type Theme,
+  palettes,
+  themeMeta,
+  readTheme,
+  applyTheme,
+} from "./theme"
+
+function BrandMark() {
+  return (
+    <svg
+      className="brandMark"
+      viewBox="0 0 36 36"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="3.1"
+      aria-hidden="true"
+    >
+      <path d="M3 24 18 32 33 24" stroke="var(--brand-1)" />
+      <path d="m3 17 15 8 15-8" stroke="var(--brand-2)" />
+      <path d="m3 10 15 8 15-8-15-8Z" stroke="var(--brand-3)" />
+    </svg>
+  )
+}
 
 const Neighborhood = memo(function Neighborhood({
   cell,
   values,
   max,
+  theme,
 }: {
   cell: string
   values: Map<string, number>
   max: number
+  theme: Theme
 }) {
   const [lat, lon] = cellToLatLng(cell)
   const scale = Math.cos((lat * Math.PI) / 180)
@@ -68,21 +96,27 @@ const Neighborhood = memo(function Neighborhood({
   const radius = Math.max(
     ...polygons.flatMap((p) => p.points.map(([x, y]) => Math.hypot(x, y))),
   )
+  const colors = palettes[theme]
+  const meta = themeMeta[theme]
   return (
     <svg className="neighborhood" viewBox="-50 -50 100 100" aria-hidden="true">
       {polygons.map(({ id, points }) => {
         const v = values.get(id)
+        const fill =
+          v === undefined
+            ? meta.hexEmpty
+            : v === 0
+              ? meta.hexZero
+              : (colors[band(v, max, colors)] ?? meta.hexZero)
         return (
           <polygon
             key={id}
             points={points
               .map((pair) => pair.map((x) => (47 * x) / radius).join(","))
               .join(" ")}
-            fill={
-              v === undefined ? "#292d3d" : (palette[band(v, max)] ?? "#79869b")
-            }
-            stroke="#12141e"
-            strokeWidth="3"
+            fill={fill}
+            stroke={meta.hexStroke}
+            strokeWidth="2.5"
           />
         )
       })}
@@ -101,6 +135,7 @@ function Summary({
   error,
   preview,
   patterns,
+  theme,
 }: {
   info: Overview
   range: Span
@@ -112,6 +147,7 @@ function Summary({
   error?: string
   preview: (id?: string) => void
   patterns: boolean
+  theme: Theme
 }) {
   const days = info.days.filter((d) => within(d[0], range))
   const missing =
@@ -131,7 +167,7 @@ function Summary({
         <div className="row">
           <h1>Fleet overview</h1>
           <span className="tag">
-            <RadioTower />
+            <RadioTower aria-hidden="true" />
             GSM &lt; 30%
           </span>
         </div>
@@ -159,10 +195,14 @@ function Summary({
                 aria-pressed={metric === m}
                 onClick={() => setMetric(m)}
               >
-                <Icon />
+                <Icon aria-hidden="true" />
                 {metrics[m]}
                 <strong>{format(total(m))}</strong>
-                {metric === m ? <CircleDot /> : <Circle />}
+                {metric === m ? (
+                  <CircleDot aria-hidden="true" />
+                ) : (
+                  <Circle aria-hidden="true" />
+                )}
               </button>
             )
           })}
@@ -196,17 +236,18 @@ function Summary({
                 onMouseLeave={() => preview()}
                 onFocus={() => preview(c[0])}
                 onBlur={() => preview()}
-                title={c[0] + " · Centre zone and six neighbours"}
+                title={c[0] + ", centre zone and six neighbours"}
               >
                 <span className="rank">{i + 1}</span>
                 <Neighborhood
                   cell={c[0]}
                   values={values}
                   max={cells[0][metric]}
+                  theme={theme}
                 />
                 <span className="place">{nearest(c[0])}</span>
                 <strong>{format(value(c[metric], metric))}</strong>
-                <ChevronRight />
+                <ChevronRight aria-hidden="true" />
               </button>
             ))
           )}
@@ -220,6 +261,7 @@ function Summary({
     </>
   )
 }
+
 function Inspector({
   id,
   message,
@@ -244,12 +286,15 @@ function Inspector({
   return (
     <div className="inspect">
       <button className="back" onClick={close}>
-        <ArrowLeft /> Fleet overview
+        <ArrowLeft aria-hidden="true" /> Fleet overview
       </button>
       <h1>Near {nearest(id)}</h1>
-      <code>
-        {id} · {lat.toFixed(3)}, {lon.toFixed(3)}
-      </code>
+      <div className="coords">
+        <code>{id}</code>
+        <span>
+          {lat.toFixed(3)}, {lon.toFixed(3)}
+        </span>
+      </div>
       {!cell ? (
         <div className="emptyZone" role="status">
           {message || (
@@ -293,7 +338,7 @@ function Inspector({
                 >
                   <div className="row">
                     <b>
-                      {label(s.t0.slice(0, 10), true)} · {s.t0.slice(11)}
+                      {label(s.t0.slice(0, 10), true)} at {s.t0.slice(11)}
                     </b>
                     <strong>{format(s.seconds / 60)} min</strong>
                   </div>
@@ -307,32 +352,38 @@ function Inspector({
                           : format(s.km!) + " km between locations"}
                   </span>
                   {s === segment && (
-                    <div className="details">
-                      From {s.t0.replace("T", " ")}
-                      <br />
-                      To {s.t1.replace("T", " ")}
-                      <br />
+                    <dl className="detailsGrid">
+                      <dt>Start</dt>
+                      <dd>{s.t0.replace("T", " ")}</dd>
+                      <dt>End</dt>
+                      <dd>{s.t1.replace("T", " ")}</dd>
                       {s.kph != null && (
                         <>
-                          Straight-line speed · {format(s.kph)} km/h
-                          <br />
+                          <dt>Speed</dt>
+                          <dd>{format(s.kph)} km/h</dd>
                         </>
                       )}
-                      Coordinates show latitude first. <br />
                       {s.x0 != null && s.y0 != null && (
                         <>
-                          Start · {s.y0}°, {s.x0}°
-                          <br />
+                          <dt>Start GPS</dt>
+                          <dd>
+                            {s.y0}°, {s.x0}°
+                          </dd>
                         </>
                       )}
                       {s.x1 != null && s.y1 != null && (
                         <>
-                          End · {s.y1}°, {s.x1}°
-                          <br />
+                          <dt>End GPS</dt>
+                          <dd>
+                            {s.y1}°, {s.x1}°
+                          </dd>
                         </>
                       )}
-                      {s.file} · row {s.line}
-                    </div>
+                      <dt>Source</dt>
+                      <dd>
+                        {s.file}, row {s.line}
+                      </dd>
+                    </dl>
                   )}
                 </button>
               ))}
@@ -341,6 +392,7 @@ function Inspector({
     </div>
   )
 }
+
 function Notes({ info }: { info: Overview }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const a = info.audit
@@ -352,18 +404,18 @@ function Notes({ info }: { info: Overview }) {
         title="Data notes"
         onClick={() => dialog.current?.showModal()}
       >
-        <Info />
+        <Info aria-hidden="true" />
         <span>Data notes</span>
       </button>
       <dialog ref={dialog} aria-labelledby="notes-title">
         <div className="row">
           <h2 id="notes-title">What the fleet recorded</h2>
           <button aria-label="Close" onClick={() => dialog.current?.close()}>
-            <X />
+            <X aria-hidden="true" />
           </button>
         </div>
         <h3>
-          <RadioTower />
+          <RadioTower aria-hidden="true" />
           Why the map has gaps
         </h3>
         <p>
@@ -372,7 +424,7 @@ function Notes({ info }: { info: Overview }) {
           or total travel time, we cannot estimate coverage.
         </p>
         <h3>
-          <Timer />
+          <Timer aria-hidden="true" />
           How we count events and hours
         </h3>
         <p>
@@ -386,7 +438,7 @@ function Notes({ info }: { info: Overview }) {
           means the report is missing. Times match the source files.
         </p>
         <h3>
-          <MapPin />
+          <MapPin aria-hidden="true" />
           How we place events
         </h3>
         <p>
@@ -407,7 +459,16 @@ function Notes({ info }: { info: Overview }) {
     </>
   )
 }
-function Dashboard({ info }: { info: Overview }) {
+
+function Dashboard({
+  info,
+  theme,
+  toggleTheme,
+}: {
+  info: Overview
+  theme: Theme
+  toggleTheme: () => void
+}) {
   const first = info.days[0][0],
     last = info.days.at(-1)![0]
   function readLocation() {
@@ -551,7 +612,9 @@ function Dashboard({ info }: { info: Overview }) {
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
-  const linked = { info, range, change, metric }
+  const linked = { info, range, change, metric, theme }
+  const themeLabel =
+    theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
   return (
     <main className={expanded ? "expanded" : ""}>
       <a className="skip" href="#analysis">
@@ -559,7 +622,7 @@ function Dashboard({ info }: { info: Overview }) {
       </a>
       <nav aria-label="Main">
         <div className="brand" translate="no">
-          <img src="/mark.svg" alt="" width="36" height="36" />
+          <BrandMark />
           Signal Atlas
         </div>
         <div className="tabs">
@@ -577,13 +640,26 @@ function Dashboard({ info }: { info: Overview }) {
                   }
                 }}
               >
-                <Icon />
+                <Icon aria-hidden="true" />
                 {v}
               </a>
             )
           })}
         </div>
         <div className="actions">
+          <button
+            className="themeToggle"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? (
+              <Sun aria-hidden="true" />
+            ) : (
+              <Moon aria-hidden="true" />
+            )}
+            <span>{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
           <Notes info={info} />
           {tab !== 2 ? (
             <button
@@ -593,7 +669,7 @@ function Dashboard({ info }: { info: Overview }) {
               disabled={!cells.length}
               onClick={download}
             >
-              <Download />
+              <Download aria-hidden="true" />
               <span>Export CSV</span>
             </button>
           ) : (
@@ -605,6 +681,7 @@ function Dashboard({ info }: { info: Overview }) {
         <Forecast
           filters={forecast}
           update={setForecast}
+          theme={theme}
           inspect={(id, window, m) => {
             change(window)
             metricSet(m)
@@ -634,7 +711,7 @@ function Dashboard({ info }: { info: Overview }) {
             ) : (
               <>
                 <Summary
-                  {...{ info, range, cells, select, metric, setMetric }}
+                  {...{ info, range, cells, select, metric, setMetric, theme }}
                   patterns={tab === 1}
                   error={error}
                   preview={highlight}
@@ -668,7 +745,7 @@ function Dashboard({ info }: { info: Overview }) {
                             {metrics[metric].toLowerCase()}
                           </span>
                           <strong>{d[5].toFixed(3)}</strong>
-                          <ChevronRight />
+                          <ChevronRight aria-hidden="true" />
                         </button>
                       ))}
                   </section>
@@ -693,6 +770,7 @@ function Dashboard({ info }: { info: Overview }) {
                   setMetric,
                   expanded,
                   expand,
+                  theme,
                 }}
                 loading={!data && !error}
                 setRes={(r) => {
@@ -708,15 +786,29 @@ function Dashboard({ info }: { info: Overview }) {
     </main>
   )
 }
+
 function App() {
+  const [theme, setTheme] = useState<Theme>(readTheme)
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
+  const toggleTheme = useCallback(
+    () => setTheme((t) => (t === "dark" ? "light" : "dark")),
+    [],
+  )
   const { data, error } = useData<Overview>("/api/overview")
   if (!data)
     return (
       <div className="splash" role="status">
-        {error ? <TriangleAlert /> : <Activity />}
+        {error ? (
+          <TriangleAlert aria-hidden="true" />
+        ) : (
+          <Activity aria-hidden="true" />
+        )}
         {error || "Loading Signal Atlas…"}
       </div>
     )
-  return <Dashboard info={data} />
+  return <Dashboard info={data} theme={theme} toggleTheme={toggleTheme} />
 }
+
 createRoot(document.getElementById("root")!).render(<App />)

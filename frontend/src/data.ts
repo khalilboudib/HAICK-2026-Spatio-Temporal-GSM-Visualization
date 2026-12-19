@@ -1,6 +1,7 @@
 import { cellToLatLng } from "h3-js"
 import { places } from "./geography.json"
 import { useState, useEffect } from "react"
+import { palettes } from "./theme"
 export type Cell = [
   id: string,
   n: number,
@@ -84,22 +85,15 @@ export const label = (d: string, year = false) =>
 export const shift = (d: string, n: number) =>
   new Date(+date(d) + n * 86400000).toISOString().slice(0, 10)
 export const within = (d: string, s: Span) => d >= s[0] && d <= s[1]
-export const palette = [
-  "#484e9c",
-  "#7565e6",
-  "#b16cf5",
-  "#ec6ab1",
-  "#ff8663",
-  "#ffda70",
-]
+export const palette = palettes.dark
 export const strength = (v: number, max: number) =>
   Math.log1p(v) / Math.log1p(max || 1)
-export const band = (v: number, max: number) =>
+export const band = (v: number, max: number, colors = palette) =>
   v === 0
     ? -1
     : Math.min(
-        palette.length - 1,
-        Math.floor(strength(v, max) * palette.length),
+        colors.length - 1,
+        Math.floor(strength(v, max) * colors.length),
       )
 export const noEvents = "No Logged Events (Unobserved or ≥30% Signal)"
 export function nearest(id: string) {

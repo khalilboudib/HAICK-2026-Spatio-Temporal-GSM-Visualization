@@ -1,17 +1,41 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #10121b;
+  --ink: #0e1018;
+  --nav: #131622;
   --panel: #171a26;
-  --raised: #212535;
-  --line: #303445;
-  --muted: #adb4ca;
-  --soft: #969eb6;
-  --text: #f4f5fc;
-  --action: #b9acff;
-  --active: #312e4c;
+  --history-bg: #151825;
+  --projections-bg: #131621;
+  --raised: #202436;
+  --hover: #282d42;
+  --line: #2d3246;
+  --line-strong: #414862;
+  --text: #f3f4fb;
+  --muted: #a9b1c9;
+  --soft: #959eb9;
+  --action: #b6a8ff;
+  --action-hover: #cfc5ff;
+  --action-ink: #16132b;
+  --active: #2e294b;
+  --active-border: #8a78e6;
+  --active-text: #e6e0ff;
   --alert: #ffb36f;
+  --focus-ring: #e5ddff;
+  --selection-bg: #d1c7ff;
+  --selection-ink: #131122;
+  --scrollbar: #484e65;
+  --tap-highlight: rgba(185, 172, 255, 0.22);
+  --backdrop: rgba(2, 4, 14, 0.74);
+  --map-bg: #0c1020;
+  --float-bg: rgba(24, 28, 44, 0.94);
+  --key-bg: rgba(20, 24, 38, 0.95);
+  --credit-bg: rgba(14, 16, 24, 0.78);
+  --ramp-grad: linear-gradient(90deg, #353556, #7b6be5, #ed82be, #ffda70);
+  --brand-1: #8470ed;
+  --brand-2: #b6a6ff;
+  --brand-3: #dbd3ff;
   --head: "Manrope Variable", "Inter Variable", sans-serif;
   font:
     14px/1.5 "Inter Variable",
@@ -20,20 +44,70 @@
   background: var(--ink);
   font-variant-numeric: tabular-nums;
   caret-color: var(--action);
+  -webkit-tap-highlight-color: var(--tap-highlight);
 }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ink: #f2f4fa;
+  --nav: #ffffff;
+  --panel: #ffffff;
+  --history-bg: #f6f7fb;
+  --projections-bg: #f5f6fb;
+  --raised: #edf0f7;
+  --hover: #e4e8f3;
+  --line: #dce1ec;
+  --line-strong: #c2cadc;
+  --text: #151828;
+  --muted: #4b536b;
+  --soft: #59627d;
+  --action: #5842d4;
+  --action-hover: #4732be;
+  --action-ink: #ffffff;
+  --active: #ede9fe;
+  --active-border: #6d57e8;
+  --active-text: #342494;
+  --alert: #a84d06;
+  --focus-ring: #4732be;
+  --selection-bg: #5842d4;
+  --selection-ink: #ffffff;
+  --scrollbar: #b9c1d4;
+  --tap-highlight: rgba(88, 66, 212, 0.16);
+  --backdrop: rgba(15, 20, 36, 0.45);
+  --map-bg: #d8e3f0;
+  --float-bg: rgba(255, 255, 255, 0.95);
+  --key-bg: rgba(255, 255, 255, 0.96);
+  --credit-bg: rgba(255, 255, 255, 0.85);
+  --ramp-grad: linear-gradient(90deg, #e2e5f5, #8c7ce8, #cf5aa3, #d47908);
+  --brand-1: #4331b5;
+  --brand-2: #6652de;
+  --brand-3: #9687f5;
+}
+
 * {
   scrollbar-width: thin;
-  scrollbar-color: #484e65 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 ::selection {
-  color: #131122;
-  background: #d1c7ff;
+  color: var(--selection-ink);
+  background: var(--selection-bg);
 }
 :focus-visible,
 .dates label:focus-within,
 .search:focus-within {
-  outline: 2px solid #e5ddff;
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 button,
 select,
@@ -47,7 +121,8 @@ a {
   cursor: pointer;
   transition:
     background-color 0.14s,
-    color 0.14s;
+    color 0.14s,
+    border-color 0.14s;
 }
 a {
   text-underline-offset: 3px;
@@ -88,8 +163,8 @@ nav a {
 }
 button:hover:not(:disabled),
 nav a:hover {
-  background-color: #292d40;
-  color: white;
+  background-color: var(--hover);
+  color: var(--text);
 }
 svg.lucide {
   width: 18px;
@@ -111,10 +186,10 @@ h1 {
   font-size: 22px;
 }
 h2 {
-  font-size: 19px;
+  font-size: 18px;
 }
 h3 {
-  font-size: 16px;
+  font-size: 15.5px;
 }
 strong,
 b {
@@ -138,17 +213,19 @@ p + p {
   place-content: center;
   align-items: center;
   gap: 12px;
+  color: var(--text);
+  background: var(--ink);
 }
 main {
-  --pad: clamp(18px, 1.65vw, 32px);
+  --pad: clamp(18px, 1.65vw, 28px);
   --rail: clamp(330px, 26vw, 405px);
   display: grid;
-  grid-template-rows: 70px minmax(0, 1fr);
+  grid-template-rows: 66px minmax(0, 1fr);
   height: 100dvh;
   min-height: 655px;
 }
 nav {
-  background: #131520;
+  background: var(--nav);
   padding: 0 var(--pad);
   display: grid;
   align-items: center;
@@ -156,13 +233,16 @@ nav {
   border-bottom: 1px solid var(--line);
 }
 .brand {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 800;
-  letter-spacing: -0.04em;
-  gap: 11px;
+  letter-spacing: -0.035em;
+  gap: 10px;
+  color: var(--text);
 }
-.brand img {
-  width: 33px;
+.brandMark {
+  width: 32px;
+  height: 32px;
+  flex: none;
 }
 .tabs,
 .actions {
@@ -173,16 +253,25 @@ nav {
 }
 nav a,
 nav button {
-  height: 39px;
-  padding: 0 16px;
+  height: 38px;
+  padding: 0 14px;
   color: var(--muted);
   font-size: 13.5px;
+}
+.themeToggle {
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.themeToggle:hover:not(:disabled) {
+  border-color: var(--line-strong);
 }
 nav a[aria-current],
 .periods .active,
 .targets [aria-pressed="true"] {
   background-color: var(--active);
-  color: #d2c9ff;
+  color: var(--active-text);
 }
 nav a[aria-current] svg {
   color: var(--action);
@@ -190,12 +279,12 @@ nav a[aria-current] svg {
 .export,
 button.play {
   background: var(--action);
-  color: #19162d;
-  font-weight: 670;
+  color: var(--action-ink);
+  font-weight: 650;
 }
 button:is(.export, .play):hover:not(:disabled) {
-  background-color: #d4cbff;
-  color: #18142a;
+  background-color: var(--action-hover);
+  color: var(--action-ink);
 }
 .workspace {
   display: grid;
@@ -214,11 +303,17 @@ aside {
   border-right: 1px solid var(--line);
 }
 .summary,
-.tops,
 .inspect,
-.anomalies,
 .watchHeader {
   padding: var(--pad);
+}
+.tops,
+.anomalies {
+  padding: var(--pad) 0;
+}
+.tops > :not(.hotspot, .more),
+.anomalies > :not(button) {
+  padding-inline: var(--pad);
 }
 .summary,
 .watchHeader {
@@ -232,7 +327,7 @@ header p {
   font-size: 13px;
 }
 .tag {
-  color: #cfbefc;
+  color: var(--action);
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
@@ -241,24 +336,28 @@ header p {
   width: 15px;
 }
 .metricList {
-  margin-top: 20px;
+  margin-top: 18px;
   display: grid;
   gap: 6px;
 }
 .metricList button {
   padding: 0 12px;
   gap: 10px;
-  color: #c6cbdd;
-  min-height: 50px;
-  background: #1e2231;
+  color: var(--muted);
+  min-height: 48px;
+  background: var(--raised);
   border: 1px solid transparent;
   font-size: 13px;
 }
+.metricList button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
 .metricList button[aria-pressed="true"],
 .watch .fleet[aria-pressed="true"] {
-  border-color: #8c79e7;
-  background-color: #302c4b;
-  color: #e2ddff;
+  border-color: var(--active-border);
+  background-color: var(--active);
+  color: var(--active-text);
 }
 .metricList strong,
 .hotspot strong,
@@ -271,11 +370,11 @@ header p {
   letter-spacing: -0.025em;
 }
 .metricList button svg:last-child {
-  color: #7a8199;
+  color: var(--soft);
   width: 15px;
 }
 .metricList [aria-pressed="true"] svg {
-  color: var(--action) !important;
+  color: var(--action);
 }
 .tops .row span,
 .headings,
@@ -286,9 +385,10 @@ small {
 }
 .headings {
   margin: 18px 0 4px;
-  padding-right: 20px;
+  padding-right: calc(var(--pad) + 24px);
 }
-.tops .headings span {
+.tops .headings span,
+.anomalies .headings span {
   color: var(--soft);
 }
 .hotspot,
@@ -301,19 +401,23 @@ small {
   min-height: 59px;
   text-align: left;
   border-radius: 0;
-  border-bottom: 1px solid #2a2e3f;
+  border-bottom: 1px solid var(--line);
   gap: 10px;
+}
+.hotspot,
+.anomalies button {
+  padding: 9px var(--pad);
 }
 .hotspot:hover,
 .anomalies button:hover,
 .watchRows button:hover,
 .interval:hover {
-  background: #24283b;
+  background: var(--hover);
 }
 .hotspot svg.lucide,
 .anomalies svg.lucide {
   width: 14px;
-  color: #9299b2;
+  color: var(--soft);
 }
 .rank {
   width: 17px;
@@ -337,8 +441,13 @@ small {
   font-size: 13px;
   min-height: 36px;
 }
+.back {
+  padding: 0 10px 0 6px;
+  margin-left: -6px;
+}
 .more {
-  margin: 12px auto;
+  margin: 14px auto 0;
+  padding: 0 14px;
 }
 .stage {
   min-width: 0;
@@ -349,7 +458,7 @@ small {
 .atlas {
   position: relative;
   isolation: isolate;
-  background: #0c1020;
+  background: var(--map-bg);
   overflow: hidden;
 }
 .atlas > .maplibregl-map {
@@ -364,11 +473,11 @@ small {
 }
 .mapFilters,
 .mapTools {
-  top: 20px;
+  top: 18px;
   gap: 10px;
 }
 .atlas .mapFilters {
-  left: 20px;
+  left: 18px;
   z-index: 3;
 }
 .mapFilters label,
@@ -379,8 +488,9 @@ small {
 .tip,
 .notice {
   border-radius: 9px;
-  background: #1a1e2efa;
-  box-shadow: 0 3px 15px #06071059;
+  background: var(--float-bg);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
 }
 .search,
 .mapFilters label {
@@ -391,17 +501,25 @@ small {
 }
 .search {
   padding: 0 12px;
-  width: 246px;
+  width: 248px;
 }
 .search input {
   min-width: 0;
   flex: 1;
   outline: none;
+  color: var(--text);
+  background: transparent;
 }
 .search input::placeholder,
 .search svg,
 .mapFilters label svg {
-  color: #b6bdd5;
+  color: var(--muted);
+}
+.search button[type="button"] {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
 }
 kbd {
   display: grid;
@@ -409,24 +527,28 @@ kbd {
   font:
     12px "Inter Variable",
     sans-serif;
-  border: 1px solid #4a5169;
-  width: 19px;
+  border: 1px solid var(--line-strong);
+  width: 20px;
   height: 22px;
-  color: #bbc2d9;
+  color: var(--muted);
   border-radius: 4px;
 }
 .results {
   position: absolute;
-  left: 0;
+  left: -1px;
   top: calc(100% + 7px);
   padding: 5px;
-  width: max(100%, 265px);
+  width: max(calc(100% + 2px), 268px);
 }
 .results button,
 .results p {
   width: 100%;
   justify-content: start;
-  padding: 10px;
+  padding: 9px 10px;
+}
+.results button[aria-selected="true"] {
+  background: var(--active);
+  color: var(--active-text);
 }
 .results small {
   margin-left: auto;
@@ -444,28 +566,33 @@ kbd {
 select {
   appearance: none;
   padding: 0 32px 0 38px;
-  background: transparent;
+  background-color: transparent;
+  color: var(--text);
   height: 100%;
   border-radius: 8px;
 }
 option {
-  background: var(--raised);
+  background-color: var(--panel);
   color: var(--text);
 }
 .mapTools {
-  right: 20px;
+  right: 18px;
   display: grid;
 }
+.mapTools > * {
+  overflow: hidden;
+}
 .mapTools button {
-  width: 41px;
-  height: 41px;
+  width: 40px;
+  height: 40px;
+  border-radius: 0;
+  color: var(--text);
 }
 .mapTools div button + button {
-  border-top: 1px solid #353b50;
-  border-radius: 0;
+  border-top: 1px solid var(--line);
 }
 .mapTools button[aria-pressed="true"] {
-  color: #cbbcff;
+  color: var(--active-text);
   background: var(--active);
 }
 .expanded .atlas {
@@ -477,9 +604,9 @@ option {
   display: none;
 }
 .mapKey {
-  bottom: 20px;
-  left: 20px;
-  background: #151928f5;
+  bottom: 18px;
+  left: 18px;
+  background: var(--key-bg);
   font-size: 12px;
   padding: 12px 15px;
 }
@@ -493,7 +620,7 @@ option {
 }
 .keyScale span,
 .bias {
-  color: #bfc5d9;
+  color: var(--muted);
 }
 .swatches {
   display: flex;
@@ -518,8 +645,8 @@ option {
   right: 0;
   bottom: 0;
   padding: 3px 8px;
-  background: #10121bba;
-  color: #c2c7d9;
+  background: var(--credit-bg);
+  color: var(--muted);
   font-size: 10px;
 }
 .credit a:hover {
@@ -534,7 +661,17 @@ option {
 .atlas .tip {
   z-index: 4;
   width: 214px;
-  line-height: 1.6;
+  line-height: 1.55;
+}
+.atlas .tip span {
+  display: block;
+  color: var(--muted);
+}
+.atlas .tip .tipAction {
+  margin-top: 4px;
+  color: var(--action);
+  font-size: 12px;
+  font-weight: 550;
 }
 .notice {
   left: 50%;
@@ -548,11 +685,11 @@ option {
   flex-direction: column;
   min-height: 0;
   gap: 8px;
-  padding: 14px 20px 17px;
+  padding: 14px 20px 16px;
 }
 .timeline .row {
   justify-content: flex-start;
-  gap: 16px;
+  gap: 14px;
 }
 .transport {
   gap: 2px;
@@ -560,6 +697,7 @@ option {
 .transport button {
   width: 30px;
   height: 34px;
+  color: var(--text);
 }
 button.play {
   width: 34px;
@@ -570,21 +708,23 @@ button.play {
   fill: currentColor;
 }
 .dates {
-  color: #e1e3f2;
+  color: var(--text);
   font-size: 12.5px;
-  gap: 8px;
+  gap: 6px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid #41475c;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
   white-space: nowrap;
 }
 .dates span {
-  margin-right: 8px;
   color: var(--muted);
 }
 .dates label {
   position: relative;
   line-height: 34px;
+  padding: 0 3px;
+  border-radius: 4px;
 }
 .dates label:hover {
   color: var(--action);
@@ -622,10 +762,11 @@ button.play {
   padding: 3px;
   border-radius: 9px;
   background: var(--ink);
+  border: 1px solid var(--line);
 }
 .periods button,
 .targets button {
-  color: #b8bfd4;
+  color: var(--muted);
   font-size: 12px;
   min-height: 30px;
   min-width: 42px;
@@ -658,16 +799,21 @@ button.play {
 .inspect h1,
 .inspect h2,
 dialog h3 {
-  margin: 20px 0 8px;
+  margin: 18px 0 8px;
 }
 .inspect h1 {
-  font-size: 23px;
+  font-size: 22px;
 }
-.inspect code,
+.inspect .coords,
 .interval span,
-.details {
+.detailsGrid {
   font-size: 12px;
   color: var(--muted);
+}
+.inspect .coords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
 }
 .inspect p,
 .paper p,
@@ -693,7 +839,7 @@ dialog h3 {
   display: block;
   min-height: 70px;
   font-size: 13px;
-  padding: 12px 4px;
+  padding: 12px 8px;
 }
 .interval strong {
   color: var(--action);
@@ -703,29 +849,39 @@ dialog h3 {
 .anomalies button[aria-pressed="true"] {
   background: var(--active);
 }
-.details {
+.detailsGrid {
   margin-top: 10px;
-  line-height: 1.9;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
-  color: #ded9ff;
+  color: var(--active-text);
+}
+.detailsGrid dt {
+  color: var(--muted);
+}
+.detailsGrid dd {
+  margin: 0;
 }
 dialog {
   margin: auto;
-  padding: 28px;
+  padding: 26px;
   max-width: min(580px, 94vw);
   background: var(--panel);
   color: var(--text);
-  border-radius: 16px;
-  border: 1px solid var(--line);
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #02040ebd;
+  background: var(--backdrop);
 }
 dialog h3 {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #d7ceff;
+  color: var(--action);
 }
 dialog p {
   line-height: 1.65;
@@ -733,6 +889,7 @@ dialog p {
 dialog button {
   width: 36px;
   height: 36px;
+  color: var(--muted);
 }
 .warning,
 .gapNote {
@@ -741,15 +898,17 @@ dialog button {
 .anomalies p {
   font-size: 12px;
 }
+.anomalies .headings {
+  padding-right: var(--pad);
+}
 .anomalies button {
   display: grid;
   grid-template-columns: 1fr auto auto;
   column-gap: 10px;
   row-gap: 0;
-  padding: 9px 0;
   font-size: 13px;
 }
-.anomalies span {
+.anomalies button span {
   grid-row: 2;
   font-size: 12px;
   color: var(--muted);
@@ -757,15 +916,17 @@ dialog button {
 .anomalies strong,
 .anomalies svg {
   grid-row: span 2;
+}
+.anomalies strong {
   color: var(--alert);
 }
 .history {
   display: flex;
   flex-direction: column;
-  background: #151825;
+  background: var(--history-bg);
 }
 .history .paper {
-  padding: 17px var(--pad) 6px;
+  padding: 17px var(--pad) 8px;
 }
 .history h2 {
   font-size: 17px;
@@ -784,7 +945,7 @@ dialog button {
   width: 100px;
   height: 9px;
   border-radius: 3px;
-  background: linear-gradient(90deg, #353556, #7b6be5, #ed82be, #ffda70);
+  background: var(--ramp-grad);
 }
 .calendar {
   border-bottom: 1px solid var(--line);
@@ -809,7 +970,7 @@ dialog button {
 }
 .projections {
   padding: var(--pad);
-  background: #131621;
+  background: var(--projections-bg);
 }
 .projections header {
   display: flex;
@@ -827,15 +988,13 @@ dialog button {
   width: 100%;
   justify-content: space-between;
   border: 1px solid var(--line);
+  background: var(--raised);
   padding: 0 12px;
   font-size: 13px;
 }
-.watchRows {
-  padding: 0 12px;
-}
 .watchRows button {
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: 10px var(--pad);
   font-size: 13px;
   min-height: 64px;
 }
@@ -853,20 +1012,25 @@ dialog button {
   vertical-align: middle;
 }
 .forecastDays {
-  margin: 20px 0;
+  margin: 18px 0;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  background: #1c202f;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 10px;
+  overflow: hidden;
 }
 .forecastDays button {
   display: block;
-  padding: 10px 0;
+  padding: 10px 4px;
+  border-radius: 0;
   border: 1px solid transparent;
 }
 .forecastDays button[aria-pressed="true"] {
-  border-color: #9887f6;
+  border-color: var(--active-border);
   background: var(--active);
+  color: var(--active-text);
+  border-radius: 8px;
 }
 .forecastDays span {
   display: block;
@@ -891,7 +1055,8 @@ dialog button {
   position: relative;
   display: flex;
   flex-direction: column;
-  background: #0c1020;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
   padding: 16px;
@@ -915,22 +1080,42 @@ dialog button {
 }
 .review .row {
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 8px 12px;
 }
-.review select {
+.selectField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 250px;
+  min-width: 0;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+}
+.selectField select {
   width: 100%;
   min-width: 0;
-  height: 36px;
-  appearance: auto;
-  background: var(--raised);
-  font-size: 14px;
-  padding: 0 8px;
+  padding: 0 32px 0 12px;
+  font-size: 13.5px;
+  font-weight: 550;
+  background-color: var(--panel);
+  color: var(--text);
+}
+.selectField svg.lucide {
+  position: absolute;
+  right: 10px;
+  width: 15px;
+  color: var(--muted);
+  pointer-events: none;
 }
 .review .back {
-  min-height: 28px;
+  min-height: 32px;
+  margin-left: 0;
+  padding-inline: 10px;
 }
 .review .scores {
-  margin: 10px 0;
+  margin: 12px 0;
   display: grid;
   grid-template-columns: 1fr 1.5fr 1fr;
   gap: 10px;
@@ -941,7 +1126,7 @@ dialog button {
   margin-top: 5px;
 }
 .review .scores div:first-child b {
-  color: #c3b5ff;
+  color: var(--action);
 }
 .review p {
   font-size: 12.5px;
@@ -975,6 +1160,110 @@ dialog button {
   display: block;
   margin-top: 7px;
   color: var(--muted);
+}
+.layerPick {
+  position: relative;
+  margin-right: 4px;
+}
+.layerPick select {
+  font-weight: 650;
+  padding: 0 19px 0 0;
+  border-radius: 2px;
+  font-size: 13px;
+  min-height: 24px;
+  field-sizing: content;
+  background-color: transparent;
+  color: var(--text);
+}
+.layerPick svg.lucide {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  color: var(--action);
+  pointer-events: none;
+}
+.layerPick select:hover {
+  color: var(--action);
+}
+.inspect h2 + p {
+  margin-bottom: 12px;
+}
+.chosen {
+  padding-inline: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--active-border);
+}
+.jump {
+  display: none;
+}
+.watchHeader {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.watchRows button {
+  scroll-margin-top: 200px;
+}
+.mapCaption {
+  line-height: 1.3;
+}
+.calendarNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+.calendarNav button {
+  height: 36px;
+  min-width: 32px;
+  background: var(--raised);
+  color: var(--action);
+}
+.calendarNav button:first-child {
+  padding: 0 9px;
+}
+.skip {
+  position: fixed;
+  left: 15px;
+  top: 12px;
+  z-index: 20;
+  padding: 10px 16px;
+  color: var(--action-ink);
+  background: var(--action);
+  border-radius: 6px;
+  transform: translateY(-160%);
+}
+.skip:focus {
+  transform: none;
+}
+.expanded .skip {
+  display: none;
+}
+.watchRows button,
+.hotspot {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 63px;
+}
+.hotspot {
+  contain-intrinsic-block-size: auto 58px;
+}
+.timelineScope {
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 650;
+}
+.emptyZone {
+  margin-top: 16px;
+}
+.inspect h2 {
+  font-size: 16px;
+}
+.inspecting .timeline {
+  gap: 5px;
 }
 @media (max-width: 1220px) {
   .hint {
@@ -1054,21 +1343,22 @@ dialog button {
     display: block;
     height: auto;
     min-height: 100dvh;
-    --pad: 20px;
+    --pad: 18px;
   }
   nav {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    padding: 9px 14px 8px;
+    padding: max(9px, env(safe-area-inset-top)) 14px 8px;
     row-gap: 6px;
   }
   .brand {
-    font-size: 20px;
+    font-size: 19px;
     gap: 8px;
   }
-  .brand img {
-    width: 29px;
+  .brandMark {
+    width: 28px;
+    height: 28px;
   }
   .tabs {
     order: 3;
@@ -1084,11 +1374,12 @@ dialog button {
     font-size: 13px;
   }
   nav button {
-    height: 38px;
+    height: 36px;
   }
   .workspace {
     display: flex;
     flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom);
   }
   aside,
   .history,
@@ -1118,7 +1409,7 @@ dialog button {
   }
   .atlas .mapFilters {
     left: 12px;
-    right: 62px;
+    right: 60px;
   }
   .search {
     flex: 1;
@@ -1185,6 +1476,7 @@ dialog button {
   .outlierKey {
     font-size: 11px;
     gap: 4px;
+    margin-right: auto;
   }
   .transport button:not(.play) {
     width: 26px;
@@ -1213,6 +1505,7 @@ dialog button {
   }
   .targets {
     width: 100%;
+    margin-top: 6px;
   }
   .targets button {
     flex: 1;
@@ -1239,6 +1532,48 @@ dialog button {
   .watch {
     order: 0;
   }
+  .watchHeader {
+    position: static;
+  }
+  .jump {
+    display: flex;
+    padding: 6px 8px;
+    color: var(--action);
+    font-size: 12px;
+    margin-left: auto;
+  }
+  .projections header {
+    gap: 6px;
+  }
+  .projections header h1 {
+    font-size: 19px;
+  }
+  .projections header p {
+    font-size: 11.5px;
+  }
+  .layerPick select {
+    font-size: 12px;
+    min-height: 29px;
+    padding-right: 16px;
+  }
+  .layerPick {
+    margin-right: 0;
+  }
+  .mapKey {
+    padding: 6px 10px 9px;
+  }
+  .bias {
+    margin-top: 3px;
+  }
+  .outlierKey {
+    font-size: 10px;
+  }
+  .timeline .row:has(.outlierKey) .hint {
+    display: none;
+  }
+  .forecastDays strong {
+    font-size: 11px;
+  }
   .inspecting .stage {
     display: contents;
   }
@@ -1248,6 +1583,19 @@ dialog button {
   .inspecting .inspect {
     max-height: 55svh;
     overflow: auto;
+  }
+}
+@media (max-width: 440px) {
+  .projections header > div:first-child {
+    display: contents;
+  }
+  .projections header p {
+    order: 3;
+    width: 100%;
+    margin-top: 0;
+  }
+  .targets {
+    order: 4;
   }
 }
 @media (max-width: 370px) {
@@ -1276,130 +1624,6 @@ dialog button {
   nav a {
     font-size: 12px;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::after,
-  *::before {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-.layerPick {
-  position: relative;
-  margin-right: 4px;
-}
-.layerPick select {
-  font-weight: 650;
-  padding: 0 19px 0 0;
-  border-radius: 2px;
-  font-size: 13px;
-  min-height: 24px;
-  field-sizing: content;
-}
-.layerPick svg.lucide {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 15px;
-  color: var(--action);
-  pointer-events: none;
-}
-.layerPick select:hover {
-  color: var(--action);
-}
-.inspect h2 + p {
-  margin-bottom: 12px;
-}
-.chosen {
-  padding-inline: 10px;
-}
-.jump {
-  display: none;
-}
-.watchHeader {
-  position: sticky;
-  top: 0;
-  background: var(--panel);
-  z-index: 1;
-}
-.watchRows button {
-  scroll-margin-top: 175px;
-}
-.mapCaption {
-  line-height: 1.3;
-}
-@media (max-width: 840px) {
-  .watchHeader {
-    position: static;
-  }
-  .jump {
-    display: flex;
-    padding: 6px 0;
-    color: var(--action);
-    font-size: 12px;
-    margin-left: auto;
-  }
-  .projections header {
-    gap: 6px;
-  }
-  .projections header h1 {
-    font-size: 19px;
-  }
-  .projections header p {
-    font-size: 11.5px;
-  }
-  .targets {
-    margin-top: 6px;
-  }
-  .layerPick select {
-    font-size: 12px;
-    min-height: 29px;
-    padding-right: 16px;
-  }
-  .layerPick {
-    margin-right: 0;
-  }
-  .mapKey {
-    padding: 6px 10px 9px;
-  }
-  .bias {
-    margin-top: 3px;
-  }
-  .outlierKey {
-    font-size: 10px;
-  }
-  .timeline .row:has(.outlierKey) .hint {
-    display: none;
-  }
-  .outlierKey {
-    margin-right: auto;
-  }
-  .forecastDays strong {
-    font-size: 11px;
-  }
-  .summary .metricList button,
-  .forecastDays button {
-    touch-action: manipulation;
-  }
-}
-@media (max-width: 440px) {
-  .projections header > div:first-child {
-    display: contents;
-  }
-  .projections header p {
-    order: 3;
-    width: 100%;
-  }
-  .targets {
-    order: 4;
-  }
-  .projections header p {
-    margin-top: 0;
-  }
-}
-@media (max-width: 365px) {
   .layerPick select {
     font-size: 11px;
   }
@@ -1410,21 +1634,15 @@ dialog button {
     font-size: 11px;
   }
 }
-.calendarNav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 10px 0 0;
-  font-size: 12px;
-}
-.calendarNav button {
-  height: 36px;
-  min-width: 32px;
-  background: var(--raised);
-  color: var(--action);
-}
-.calendarNav button:first-child {
-  padding: 0 9px;
+@media (prefers-reduced-motion: reduce) {
+  .inspect {
+    animation: none;
+  }
+  button,
+  select,
+  a {
+    transition-duration: 0.01ms;
+  }
 }
 @media (max-width: 640px) {
   .calendar .chart {
@@ -1436,65 +1654,8 @@ dialog button {
     font-size: 10.5px;
   }
 }
-
-.skip {
-  position: fixed;
-  left: 15px;
-  top: 12px;
-  z-index: 20;
-  padding: 10px 16px;
-  color: var(--ink);
-  background: var(--action);
-  border-radius: 6px;
-  transform: translateY(-160%);
-}
-.skip:focus {
-  transform: none;
-}
-.expanded .skip {
-  display: none;
-}
-.watchRows button,
-.hotspot {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 63px;
-}
-.hotspot {
-  contain-intrinsic-block-size: auto 58px;
-}
-dialog {
-  overscroll-behavior: contain;
-}
-:root {
-  -webkit-tap-highlight-color: #b9acff38;
-}
 @media (pointer: fine) {
   html {
     overscroll-behavior: none;
   }
-}
-@media (max-width: 840px) {
-  nav {
-    padding-top: max(9px, env(safe-area-inset-top));
-  }
-  .workspace {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-}
-.timelineScope {
-  font-size: 13px;
-  line-height: 1.2;
-  font-weight: 650;
-}
-.emptyZone {
-  margin-top: 16px;
-}
-.inspect h2 {
-  font-size: 16px;
-}
-.inspecting .timeline {
-  gap: 5px;
-}
-.watchRows button {
-  scroll-margin-top: 200px;
 }

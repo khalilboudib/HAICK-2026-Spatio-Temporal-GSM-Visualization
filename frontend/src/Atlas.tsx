@@ -6,7 +6,6 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import { MapboxOverlay } from "@deck.gl/mapbox"
 import { H3HexagonLayer } from "@deck.gl/geo-layers"
 import { TextLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers"
-import type { Color } from "@deck.gl/core"
 import { cellToLatLng } from "h3-js"
 import {
   Plus,
@@ -32,28 +31,24 @@ import {
   value,
   metrics,
   nearest,
-  palette,
   band,
   strength,
   noEvents,
   compact,
 } from "./data"
+import { type Theme, palettes, deckPalettes, themeMeta } from "./theme"
 
 setWorkerUrl(workerUrl)
-const colors = palette.map(
-  (hex) =>
-    hex
-      .slice(1)
-      .match(/../g)!
-      .map((v) => parseInt(v, 16)) as unknown as Color,
-)
+
 const home: [number, number, number, number] = [-2.45, 31.4, 9.15, 38.65]
 type City = { name: string; position: [number, number]; major: boolean }
+
 function inset(el: HTMLElement | null) {
   return el && el.clientWidth < 640
     ? { left: 14, right: 68, top: 48, bottom: 85 }
     : 15
 }
+
 function labels(map: LibreMap) {
   const shown: City[] = [],
     screen: number[][] = []
@@ -81,35 +76,47 @@ function labels(map: LibreMap) {
   return shown
 }
 
-async function roads(map: LibreMap, signal: AbortSignal) {
+async function roads(
+  map: LibreMap,
+  signal: AbortSignal,
+  themeRef: { current: Theme },
+  added: string[],
+) {
   // Keep the local coastline and labels visible if the vector server is unavailable.
   try {
     const style: StyleSpecification = await fetch(
-      "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      themeMeta[themeRef.current].map.cartoStyle,
       { signal },
     ).then((r) => r.json())
     if (signal.aborted) return
-    for (const [key, source] of Object.entries(style.sources))
-      map.addSource(key, source)
+    const colors = themeMeta[themeRef.current].map
+    for (const [key, source] of Object.entries(style.sources)) {
+      if (!map.getSource(key)) map.addSource(key, source)
+    }
     for (const l of style.layers) {
       if (
         l.type === "line" &&
-        /^(boundary_state|road_.*fill|boundary_county|waterway)/.test(l.id)
+        /^(boundary_state|road_.*fill|boundary_county|waterway)/.test(l.id) &&
+        !map.getLayer(l.id)
       ) {
         map.addLayer({
           ...l,
           paint: {
             ...l.paint,
-            "line-color": l.id.startsWith("boundary") ? "#52617a" : "#424759",
+            "line-color": l.id.startsWith("boundary")
+              ? colors.boundary
+              : colors.road,
             "line-opacity": 0.65,
           },
         })
+        added.push(l.id)
       }
     }
   } catch {
     /* Local geography stays available. */
   }
 }
+
 export function Atlas({
   cells,
   metric,
@@ -124,6 +131,7 @@ export function Atlas({
   segment,
   error,
   loading,
+  theme,
 }: {
   cells: Cell[]
   metric: Metric
@@ -138,13 +146,18 @@ export function Atlas({
   select: (c?: Cell) => void
   segment?: Segment
   loading: boolean
+  theme: Theme
 }) {
   const container = useRef<HTMLDivElement>(null),
     ref = useRef<LibreMap | null>(null)
+  const themeRef = useRef(theme)
+  themeRef.current = theme
+  const vectorLayers = useRef<string[]>([])
   const priorView = useRef<{ center: [number, number]; zoom: number } | null>(
     null,
   )
   const [query, search] = useState("")
+  const [activeMatch, setActiveMatch] = useState(-1)
   const input = useRef<HTMLInputElement>(null)
   const normalize = (v: string) =>
     v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim()
@@ -175,8 +188,12 @@ export function Atlas({
       })
     } else return
     search("")
+    setActiveMatch(-1)
     input.current?.blur()
   }
+  useEffect(() => {
+    setActiveMatch(-1)
+  }, [query])
   useEffect(() => {
     const focus = (e: KeyboardEvent) => {
       if (
@@ -201,6 +218,7 @@ export function Atlas({
   const [hover, setHover] = useState<{ x: number; y: number; c: Cell }>()
   useEffect(() => {
     const controller = new AbortController()
+    const initialMap = themeMeta[themeRef.current].map
     let map: LibreMap
     try {
       map = new LibreMap({
@@ -219,19 +237,19 @@ export function Atlas({
             {
               id: "sea",
               type: "background",
-              paint: { "background-color": "#0c1020" },
+              paint: { "background-color": initialMap.sea },
             },
             {
               id: "land",
               type: "fill",
               source: "land",
-              paint: { "fill-color": "#202537" },
+              paint: { "fill-color": initialMap.land },
             },
             {
               id: "borders",
               type: "line",
               source: "land",
-              paint: { "line-color": "#49526a", "line-width": 1.15 },
+              paint: { "line-color": initialMap.border, "line-width": 1.15 },
             },
           ],
         },
@@ -250,17 +268,45 @@ export function Atlas({
     const refresh = () => setCities(labels(map))
     map.on("moveend", refresh)
     map.on("load", () => {
+      const current = themeMeta[themeRef.current].map
+      map.setPaintProperty("sea", "background-color", current.sea)
+      map.setPaintProperty("land", "fill-color", current.land)
+      map.setPaintProperty("borders", "line-color", current.border)
       refresh()
-      void roads(map, controller.signal)
+      void roads(map, controller.signal, themeRef, vectorLayers.current)
     })
     const resize = new ResizeObserver(() => map.resize())
     resize.observe(container.current!)
     return () => {
       controller.abort()
+      vectorLayers.current = []
       resize.disconnect()
+      setOverlay(undefined)
+      try {
+        map.removeControl(deck)
+      } catch {
+        /* Overlay already removed. */
+      }
       map.remove()
     }
   }, [])
+  useEffect(() => {
+    const map = ref.current
+    if (!map || !map.isStyleLoaded()) return
+    const colors = themeMeta[theme].map
+    map.setPaintProperty("sea", "background-color", colors.sea)
+    map.setPaintProperty("land", "fill-color", colors.land)
+    map.setPaintProperty("borders", "line-color", colors.border)
+    for (const id of vectorLayers.current) {
+      if (map.getLayer(id)) {
+        map.setPaintProperty(
+          id,
+          "line-color",
+          id.startsWith("boundary") ? colors.boundary : colors.road,
+        )
+      }
+    }
+  }, [theme])
   useEffect(() => {
     const map = ref.current
     if (!map) return
@@ -304,6 +350,8 @@ export function Atlas({
   }, [segment, res])
   useEffect(() => {
     setHover(undefined)
+    const mapColors = themeMeta[theme].map
+    const fillColors = deckPalettes[theme]
     const [py, px] = preview ? cellToLatLng(preview) : [0, 0]
     const points: [number, number][] = []
     if (segment) {
@@ -320,17 +368,17 @@ export function Atlas({
           coverage: 0.85,
           getFillColor: (c) =>
             c[0] === selectedId
-              ? [255, 255, 255]
+              ? mapColors.selectedCell
               : c[metric] === 0
-                ? [100, 118, 142]
-                : colors[band(c[metric], max)],
+                ? mapColors.zeroCell
+                : fillColors[band(c[metric], max, palettes[theme])],
           getElevation: (c) =>
             (strength(c[metric], max) * 35000) / Math.pow(2, res - 5),
           extruded: pitch,
           opacity: segment ? 0.45 : 0.96,
           pickable: true,
           autoHighlight: true,
-          highlightColor: [255, 255, 255, 120],
+          highlightColor: mapColors.highlight,
           onClick: ({ object }) => {
             if (object) select(object)
           },
@@ -351,7 +399,7 @@ export function Atlas({
                 : undefined,
             ),
           updateTriggers: {
-            getFillColor: [metric, max, selectedId],
+            getFillColor: [metric, max, selectedId, theme],
             getElevation: [metric, max, res],
           },
         }),
@@ -364,8 +412,11 @@ export function Atlas({
           getHexagon: (id) => id,
           filled: false,
           stroked: true,
-          getLineColor: [240, 238, 255],
+          getLineColor: mapColors.selectedBoundary,
           lineWidthMinPixels: 2,
+          updateTriggers: {
+            getLineColor: [theme],
+          },
         }),
         new TextLayer<City>({
           id: "cities",
@@ -373,14 +424,17 @@ export function Atlas({
           data: cities,
           getPosition: (d) => d.position,
           getText: (d) => d.name,
-          getColor: (d) => (d.major ? [255, 255, 255] : [217, 221, 240]),
+          getColor: (d) => (d.major ? mapColors.cityMajor : mapColors.cityMinor),
           getSize: (d) => (d.major ? 16 : 12),
           getPixelOffset: [0, -14],
           fontFamily: "Arial",
           fontWeight: 600,
           fontSettings: { sdf: true },
           outlineWidth: 6,
-          outlineColor: [10, 21, 34, 250],
+          outlineColor: mapColors.cityOutline,
+          updateTriggers: {
+            getColor: [theme],
+          },
         }),
         new ScatterplotLayer({
           id: "locator",
@@ -392,24 +446,35 @@ export function Atlas({
           stroked: true,
           getLineWidth: 2.5,
           lineWidthUnits: "pixels",
-          getLineColor: [255, 255, 255],
+          getLineColor: mapColors.locator,
+          updateTriggers: {
+            getLineColor: [theme],
+          },
         }),
         new PathLayer({
           id: "segment",
           data: points.length === 2 ? [points] : [],
           getPath: (d) => d,
-          getColor: [255, 255, 255],
+          getColor: mapColors.segmentPath,
           getWidth: 3,
           widthUnits: "pixels",
+          updateTriggers: {
+            getColor: [theme],
+          },
         }),
         new ScatterplotLayer({
           id: "ends",
           data: points,
           getPosition: (d) => d,
           getFillColor: (_, i) =>
-            i.index || segment?.fallback ? [255, 120, 64] : [40, 224, 198],
+            i.index || segment?.fallback
+              ? mapColors.endMarker
+              : mapColors.startMarker,
           radiusUnits: "pixels",
           getRadius: 6,
+          updateTriggers: {
+            getFillColor: [theme, segment],
+          },
         }),
       ],
     })
@@ -425,6 +490,7 @@ export function Atlas({
     cities,
     preview,
     select,
+    theme,
   ])
   function reset(all = false) {
     priorView.current = null
@@ -436,6 +502,8 @@ export function Atlas({
       bearing: 0,
     })
   }
+  const hasDropdown = Boolean(term)
+  const palette = palettes[theme]
   return (
     <section className="atlas" aria-label="Map of logged events">
       <div className="absolute inset-0" ref={container} />
@@ -446,16 +514,26 @@ export function Atlas({
           role="search"
           onSubmit={(e) => {
             e.preventDefault()
-            locate()
+            locate(activeMatch >= 0 ? activeMatch : 0)
           }}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) search("")
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              search("")
+              setActiveMatch(-1)
+            }
           }}
         >
-          <Search />
+          <Search aria-hidden="true" />
           <input
             ref={input}
             value={query}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={hasDropdown}
+            aria-controls="place-results"
+            aria-activedescendant={
+              activeMatch >= 0 ? "place-option-" + activeMatch : undefined
+            }
             aria-label="Find town or H3 zone"
             placeholder="Find town or H3 zone…"
             name="place"
@@ -465,8 +543,17 @@ export function Atlas({
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 search("")
+                setActiveMatch(-1)
                 input.current?.blur()
                 e.stopPropagation()
+              } else if (e.key === "ArrowDown" && matches.length) {
+                e.preventDefault()
+                setActiveMatch((i) => (i + 1) % matches.length)
+              } else if (e.key === "ArrowUp" && matches.length) {
+                e.preventDefault()
+                setActiveMatch(
+                  (i) => (i <= 0 ? matches.length - 1 : i - 1),
+                )
               }
             }}
           />
@@ -476,30 +563,34 @@ export function Atlas({
               type="button"
               onClick={() => {
                 search("")
+                setActiveMatch(-1)
                 input.current?.focus()
               }}
             >
-              <X />
+              <X aria-hidden="true" />
             </button>
           ) : (
-            <kbd>/</kbd>
+            <kbd aria-hidden="true">/</kbd>
           )}
-          {term && (
-            <div className="results">
+          {hasDropdown && (
+            <div className="results" id="place-results" role="listbox">
               {match ? (
-                <button type="submit">
-                  <Hexagon />
+                <button type="submit" role="option" aria-selected={true}>
+                  <Hexagon aria-hidden="true" />
                   {nearest(match[0])}
                 </button>
               ) : matches.length ? (
                 matches.map(([name, x, y], i) => (
                   <button
                     key={String(name) + x + y}
+                    id={"place-option-" + i}
+                    role="option"
+                    aria-selected={i === activeMatch}
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => locate(i)}
                   >
-                    <MapPin />
+                    <MapPin aria-hidden="true" />
                     {name}
                     <small>
                       {Number(y).toFixed(2)}°, {Number(x).toFixed(2)}°
@@ -513,7 +604,7 @@ export function Atlas({
           )}
         </form>
         <label>
-          <Hexagon />
+          <Hexagon aria-hidden="true" />
           <select
             aria-label="H3 resolution"
             value={res}
@@ -525,7 +616,7 @@ export function Atlas({
               </option>
             ))}
           </select>
-          <ChevronDown />
+          <ChevronDown aria-hidden="true" />
         </label>
       </div>
       <div className="mapTools" role="group" aria-label="Map controls">
@@ -535,7 +626,11 @@ export function Atlas({
           aria-pressed={expanded}
           onClick={() => expand(!expanded)}
         >
-          {expanded ? <Minimize /> : <Maximize />}
+          {expanded ? (
+            <Minimize aria-hidden="true" />
+          ) : (
+            <Maximize aria-hidden="true" />
+          )}
         </button>
         <div>
           <button
@@ -543,14 +638,14 @@ export function Atlas({
             title="Zoom in"
             onClick={() => ref.current?.zoomIn()}
           >
-            <Plus />
+            <Plus aria-hidden="true" />
           </button>
           <button
             aria-label="Zoom out"
             title="Zoom out"
             onClick={() => ref.current?.zoomOut()}
           >
-            <Minus />
+            <Minus aria-hidden="true" />
           </button>
         </div>
         <div>
@@ -559,14 +654,14 @@ export function Atlas({
             title="Reset view"
             onClick={() => reset()}
           >
-            <LocateFixed />
+            <LocateFixed aria-hidden="true" />
           </button>
           <button
             aria-label="Show full region"
             title="Show full region"
             onClick={() => reset(true)}
           >
-            <Globe2 />
+            <Globe2 aria-hidden="true" />
           </button>
           <button
             aria-label="Toggle 3D"
@@ -578,14 +673,14 @@ export function Atlas({
               setPitch(!pitch)
             }}
           >
-            <Box />
+            <Box aria-hidden="true" />
           </button>
         </div>
       </div>
       {(failed || error || loading || !cells.length) && (
         <div className="notice" role="status">
           {failed
-            ? "Enable WebGL 2 to view the map"
+            ? "Enable WebGL 2 to view the map."
             : error
               ? "Zone data unavailable. Reload to retry."
               : loading
@@ -596,11 +691,11 @@ export function Atlas({
       {hover && (
         <div className="tip" style={{ left: hover.x, top: hover.y }}>
           <b>Near {nearest(hover.c[0])}</b>
-          <br />
-          {format(hover.c[1])} starts · {format(hover.c[2] / 3600)} h<br />
-          {format(hover.c[3])} GPS flags
-          <br />
-          Select to see events
+          <span>
+            {format(hover.c[1])} starts, {format(hover.c[2] / 3600)} h
+          </span>
+          <span>{format(hover.c[3])} GPS flags</span>
+          <span className="tipAction">Select to see events</span>
         </div>
       )}
       {!error && (
@@ -618,7 +713,7 @@ export function Atlas({
                   </option>
                 ))}
               </select>
-              <ChevronDown />
+              <ChevronDown aria-hidden="true" />
             </label>
             {cells[0]?.[metric] ? (metric === 2 ? "1s" : "1") : "0"}
             <div className="swatches" aria-label="Log scale">
@@ -631,11 +726,11 @@ export function Atlas({
           </div>
           {cells.some((c) => c[metric] === 0) && (
             <div className="bias">
-              Grey zones have events but no {metrics[metric].toLowerCase()}.
+              Grey zones have events, with no {metrics[metric].toLowerCase()}.
             </div>
           )}
           <div className="bias">
-            <Info />
+            <Info aria-hidden="true" />
             {noEvents}
           </div>
         </div>
